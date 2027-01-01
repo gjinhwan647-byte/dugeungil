@@ -429,6 +429,19 @@ html.dg-chat-tiny .dg-chat-layout .dg-tabs{display:none}
 html.dg-chat-tiny .dg-chat-layout .dg-room-head p{display:none}
 .dg-chat-home{display:none}
 html.dg-chat-tight .dg-chat-layout .dg-chat-home{display:grid;place-items:center;flex:0 0 32px;min-height:34px;background:transparent;color:#34513e;font-size:27px;line-height:1;border-radius:10px}
+
+/* Foreground message notifications — independent of the current tab. */
+.nav button[data-act=couple]{position:relative}
+.dg-unread-badge{position:absolute;top:0;right:1px;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#b85340;color:white;font-size:10px;font-weight:800;line-height:17px;text-align:center;box-shadow:0 0 0 2px #fffdf8}
+.dg-unread-badge[hidden],.dg-notification[hidden]{display:none!important}
+.dg-notification{position:fixed;z-index:90;top:calc(env(safe-area-inset-top,0px) + 8px);left:50%;transform:translateX(-50%);display:flex;align-items:center;width:min(450px,calc(100% - 20px));gap:4px;padding:5px 7px;background:#fffdf8;border:1px solid #d6dfd1;border-radius:17px;box-shadow:0 8px 28px #243a3036}
+html.dg-chat-active .dg-notification{top:calc(var(--dg-vv-top,0px) + 6px)}
+.dg-notification .dg-notice-open{display:flex;align-items:center;flex:1;min-width:0;gap:9px;text-align:left;padding:9px 6px;min-height:44px;color:#2c493b;background:transparent;font-size:14px;font-weight:750;border-radius:11px}
+.dg-notice-open .ui-icon{width:27px;height:27px;flex:none}
+.dg-notice-open #dg-notification-text{flex:1;min-width:0;overflow-wrap:anywhere}
+.dg-notification .dg-notice-dismiss{font-size:23px;color:#52685a;background:#e9eee3;border-radius:11px;min-height:42px;min-width:40px;padding:0}
+.dg-sound-status{display:flex;justify-content:space-between;align-items:center;padding:14px;background:#ebf0e5;border-radius:13px;margin:14px 0;color:#304e3e}
+.dg-alert-settings{white-space:nowrap;flex:none}
 </style>
 </head>
 <body>
@@ -453,6 +466,7 @@ html.dg-chat-tight .dg-chat-layout .dg-chat-home{display:grid;place-items:center
         <p class="notice">고정 코스 예시입니다. 영업 여부와 요금은 방문 전에 확인하세요. 취향 선택·코스 생성·저장·초대 기능은 배포한 앱에서 이용하세요.</p>
       </section>
     </main>
+    <div id="dg-notification" class="dg-notification" role="status" aria-live="polite" hidden><button type="button" data-act="message-alert-open" class="dg-notice-open"><span class="ui-icon icon-talk" aria-hidden="true"></span><span id="dg-notification-text">새 메시지가 도착했어요.</span><span aria-hidden="true">›</span></button><button type="button" data-act="message-alert-dismiss" class="dg-notice-dismiss" aria-label="알림 닫기">×</button></div>
     <div id="toast" role="status" aria-live="polite"></div>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>
   </div>
@@ -1097,7 +1111,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   const dateText=v=>{try{return new Date(v).toLocaleString('ko-KR',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'});}catch{return '';}}; 
   const money=v=>Math.max(0,Number(v)||0).toLocaleString('ko-KR')+'원';
   const imageOK=v=>typeof v==='string'&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
-  function create({root:app,go,toast,getRun,clock,storage,fetcher,base,confirm,showModal,closeModal,defaultConfig}){
+  function create({root:app,go,toast,getRun,clock,storage,fetcher,base,confirm,showModal,closeModal,defaultConfig,onSnapshot=()=>{},onRead=()=>{}}){
     const api=CoupleAPI.create({storage,fetcher,defaultConfig});
     let active=false,snap=null,screen='',tab='chat',timer=0,loading=false,busy=false,rev=0,delay=60000,error='',invite=null,code='',watchStop=null,eventTimer=0,connected=null,dirty=false,albumLoading=false,pendingCourse=null,pendingParts=[],pendingGroup=null,pendingTotal=0,pendingIndex=0,editing=null,old=[],hasOlder=false,album=null,images=new Map(),retry=null,composer='text',draft='',joinError='',guestName='',draftVersion=0,followLatest=true,chatFixed=false,sendingMessage=false,lastSentAt=0,toolsOpen=false,outbox=null;
     const acknowledged=new Map();
@@ -1114,7 +1128,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     function setup(){
       return `<div class="dg-welcome"><div class="dg-emblem">${icon('talk')}</div><h1>우리 둘만의 이야기</h1><p>데이트를 함께 계획하고, 일상의 작은 순간도 나누세요.</p></div>${pending()}<section class="card dg-form"><h2>초대받았어요</h2><form id="couple-invite-form"><label for="dg-link" class="label">상대방의 초대 링크</label><textarea class="textarea" id="dg-link" name="link" rows="2" maxlength="3000" placeholder="링크를 붙여 넣어 주세요">${E(invite?linkFor(invite):'')}</textarea><label class="label" for="dg-guest">내 이름</label><input class="input" id="dg-guest" name="name" maxlength="24" required value="${E(guestName)}" placeholder="상대에게 보이는 이름"><button class="primary wide" type="submit">초대 수락하고 시작하기</button></form></section><section class="card dg-form"><h2>새 커플방 만들기</h2><p class="small">${api.fixed?'내 이름을 적으면 초대 링크를 만들 수 있어요.':'앱 운영자가 처음 한 번 연결하면 돼요. 상대는 초대 링크만 열면 됩니다.'}</p><form id="couple-setup-form">${api.fixed?'':`<label class="label" for="dg-config">Firebase 웹 앱 공개 설정</label><textarea class="textarea" id="dg-config" name="config" rows="5" maxlength="6000" required autocomplete="off" placeholder="firebaseConfig 전체를 붙여 넣어 주세요">${E(api.config?JSON.stringify(api.config,null,2):'')}</textarea>`}<label class="label" for="dg-name">내 이름</label><input class="input" id="dg-name" name="name" maxlength="24" required placeholder="상대에게 보이는 이름"><button class="primary wide" type="submit">내 방 만들기</button></form>${api.fixed?'':'<p class="small">Firebase 전용 프로젝트의 Realtime Database, 익명 로그인과 접근 규칙을 먼저 설정해 주세요. 비밀 키나 비밀번호는 입력하지 마세요.</p>'}</section>${privacy()}`;
     }
-    function privacy(){return `<details class="dg-privacy"><summary>연결과 기록 안내</summary><p>초대는 24시간 유효하며 한 사람만 사용할 수 있어요. 대화·사진·일정은 연결한 서버에 저장되고 서버 운영자가 접근할 수 있습니다. 종단 간 암호화는 제공하지 않습니다. 브라우저 데이터 삭제, 기기·주소 변경 시 기존 익명 계정을 복구하지 못할 수 있어요. 다른 사람이 사용하는 기기에서는 연결하지 마세요. 이 시험판에는 푸시 알림이 없습니다.</p></details>`;}
+    function privacy(){return `<details class="dg-privacy"><summary>연결과 기록 안내</summary><p>초대는 24시간 유효하며 한 사람만 사용할 수 있어요. 대화·사진·일정은 연결한 서버에 저장되고 서버 운영자가 접근할 수 있습니다. 종단 간 암호화는 제공하지 않습니다. 브라우저 데이터 삭제, 기기·주소 변경 시 기존 익명 계정을 복구하지 못할 수 있어요. 다른 사람이 사용하는 기기에서는 연결하지 마세요. 앱을 화면에 열어 둔 동안 메시지 알림을 받을 수 있습니다. 화면 잠금 또는 앱 종료 상태의 푸시 알림은 아직 없습니다.</p></details>`;}
     function lobby(){return `<div class="dg-welcome"><div class="dg-emblem">${icon('talk')}</div><h1>둘만의 방을 시작해요</h1><p>아직 연결된 커플방이 없어요.</p></div>${pending()}<section class="card dg-form"><h2>새 방 만들기</h2><form id="couple-create-form"><label for="dg-name2" class="label">내 이름</label><input class="input" name="name" id="dg-name2" maxlength="24" required><button class="primary wide" type="submit">초대 링크 만들기</button></form></section><section class="card dg-form"><h2>초대받았어요</h2><form id="couple-invite-form"><label class="label" for="dg-link2">초대 링크</label><textarea class="textarea" name="link" id="dg-link2" maxlength="3000" required>${E(invite?linkFor(invite):'')}</textarea><label class="label" for="dg-guest2">내 이름</label><input class="input" name="name" id="dg-guest2" maxlength="24" required value="${E(guestName)}"><button type="submit" class="primary wide">연결하기</button></form></section>${privacy()}`;}
     function waiting(){return `<div class="dg-welcome"><div class="dg-emblem">${icon('invite')}</div><h1>상대를 초대해요</h1><p>${E(member(snap.me)?.name||'나')}님의 방이 준비됐어요.</p></div>${pending()}<section class="card dg-form"><h2>한 사람에게만 보내기</h2><p class="small">24시간 안에 상대가 링크를 열어 이름을 입력하면 연결돼요.</p><div id="dg-invite">${invitePanel()}</div></section><div class="actions">${button('지금 연결 확인','refresh','secondary')}${button('방 삭제','leave','danger')}</div>${privacy()}`;}
     function invitePanel(){
@@ -1122,7 +1136,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       if(!code)return '<p class="small">사용할 수 있는 링크가 없거나 만료됐어요. 기존 방은 유지하고 새 초대 링크를 만들 수 있어요.</p>'+button('초대 링크 만들기','new-invite','primary wide');
       return '<div class="dg-invite-ready"><b>초대 링크 준비 완료</b><p class="small">'+(snap.room.invite_expires?'유효 기한: '+E(dateText(snap.room.invite_expires)):'24시간 이내에 수락해 주세요.')+'</p></div>'+button('초대 링크 보내기','copy','primary wide')+'<div class="actions">'+button('링크 복사','copy-only','secondary')+button('새 링크 만들기','new-invite','link-btn')+'</div>';
     }
-    function meta(){const me=member(snap.me),p=peer(),ann=snap.room?.anniversary;return `<button type="button" class="dg-chat-home" data-act="home" aria-label="두근길 홈으로">‹</button><div class="dg-avatar">${icon('talk')}</div><div class="grow"><h1>${E(me?.name||'나')} <span class="dg-amp">&amp;</span> ${E(p?.name||'상대')}</h1><p>${ann?'우리의 기념일 '+E(ann):'둘만의 공간'}</p></div>${button('관리','manage','link-btn')}`;}
+    function meta(){const me=member(snap.me),p=peer(),ann=snap.room?.anniversary;return `<button type="button" class="dg-chat-home" data-act="home" aria-label="두근길 홈으로">‹</button><div class="dg-avatar">${icon('talk')}</div><div class="grow"><h1>${E(me?.name||'나')} <span class="dg-amp">&amp;</span> ${E(p?.name||'상대')}</h1><p>${ann?'우리의 기념일 '+E(ann):'둘만의 공간'}</p></div><button type="button" class="link-btn dg-alert-settings" data-act="message-alert-settings" aria-label="메시지 알림 설정">알림</button>${button('관리','manage','link-btn')}`;}
     function message(m,group={}){
       const mine=m.sender===snap.me,name=member(m.sender)?.name||'상대',when=E(group.chat?chatTime(m.created_at_ms):dateText(m.created_at)),read=mine&&Number(peer()?.read)>=Number(m.created_at_ms),body=E(m.body);
       let content='';
@@ -1196,10 +1210,10 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       replace('#dg-room-head',meta());replace('#dg-pending',pending());const el=q('#dg-feed');if(el){bindFeed();updateFeed(el,feed(),forceBottom);}
       replace('#dg-items',items());replace('#dg-plans',plans());if(tab==='album')replace('#dg-album',albumMarkup());composerState();
     }
-    function schedule(){clearTimeout(timer);if(!active||!api.signedIn||document.hidden)return;const due=messages().filter(m=>m.locked).map(m=>Date.parse(m.reveal_at)-Date.now()).filter(Number.isFinite);const next=due.length?Math.max(1000,Math.min(...due)+500):60000;timer=setTimeout(()=>refresh(),dirty?200:Math.min(delay,next,stage()==='waiting'?4000:60000));}
+    function schedule(){clearTimeout(timer);if(!api.signedIn||document.hidden)return;const due=messages().filter(m=>m.locked).map(m=>Date.parse(m.reveal_at)-Date.now()).filter(Number.isFinite);const next=due.length?Math.max(1000,Math.min(...due)+500):60000;timer=setTimeout(()=>refresh(),dirty?200:Math.min(delay,next,stage()==='waiting'?4000:60000));}
     function stopWatch(){clearTimeout(timer);clearTimeout(eventTimer);if(watchStop)watchStop();watchStop=null;connected=null;dirty=false;}
-    function startWatch(){if(watchStop||!active||!api.signedIn||document.hidden)return;
-      watchStop=api.subscribe(()=>{dirty=true;clearTimeout(eventTimer);eventTimer=setTimeout(()=>{if(!busy&&!loading&&active&&!document.hidden)refresh();},180);},online=>{connected=online;paint();},e=>{error=e.message;paint();});
+    function startWatch(){if(watchStop||!api.signedIn||document.hidden)return;
+      watchStop=api.subscribe(()=>{dirty=true;clearTimeout(eventTimer);eventTimer=setTimeout(()=>{if(!busy&&!loading&&!document.hidden)refresh();},180);},online=>{connected=online;paint();},e=>{error=e.message;paint();});
     }
     function apply(next){
       const previous=snap?.room?.id,sameRoom=!!previous&&previous===next?.room?.id,partial=next.membershipOnly||next.detailError;
@@ -1210,9 +1224,11 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       if(next.courseVotes){for(const m of old)m.votes=Object.entries(next.courseVotes[m.id]||{}).map(([user,choice])=>({user,choice}));}
       code=peer()?'':next.room?.invite_code||'';
       if(peer()&&invite?.room===next.room?.id&&next.room?.id){clearInvite();}
+      // Notify the global UI without rerendering forms or marking messages as read.
+      try{onSnapshot(next,{viewing:active&&tab==='chat'&&followLatest,visible:!document.hidden});}catch{}
     }
     async function refresh(force=false){
-      if(!api.signedIn||(!force&&(!active||loading||busy||document.hidden)))return schedule();
+      if(!api.signedIn||document.hidden||(!force&&(loading||busy)))return schedule();
       clearTimeout(timer);dirty=false;const version=++rev;loading=true;paint();
       try{
         if(stage()!=='paired'){
@@ -1224,15 +1240,21 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
         const next=await api.rpc('snapshot');if(version!==rev)return;if(!next||typeof next!=='object'||!Array.isArray(next.messages))throw Error('서버 응답을 확인하지 못했어요.');
         const priorPhotos=(snap?.messages||[]).filter(m=>m.kind==='photo').map(m=>m.id).join();apply(next);
         if(next.detailError){error='두 사람은 연결됐어요. 대화 목록을 불러오지 못했습니다. '+next.detailError;delay=5000;paint();return;}
-        error='';delay=60000;if(tab==='album'&&priorPhotos!==next.messages.filter(m=>m.kind==='photo').map(m=>m.id).join())loadAlbum();
+        error='';delay=60000;if(active&&tab==='album'&&priorPhotos!==next.messages.filter(m=>m.kind==='photo').map(m=>m.id).join())loadAlbum();
         for(const m of old.filter(x=>x.locked&&Date.parse(x.reveal_at)<=Date.now()).slice(0,3)){try{const found=await api.rpc('message',{p_id:m.id});if(version!==rev)return;if(found)old=old.map(x=>String(x.id)===String(m.id)?found:x);}catch{}}
         paint();
-        if(active&&tab==='chat'&&peer()&&followLatest&&!document.hidden){const latest=next.messages.at(-1);if(latest&&Number(member(next.me)?.read||0)<Number(latest.created_at_ms))await api.rpc('read',{p_id:latest.id}).catch(()=>{});}
+        if(active&&tab==='chat'&&peer()&&followLatest&&!document.hidden){const latest=next.messages.at(-1);if(latest&&Number(member(next.me)?.read||0)<Number(latest.created_at_ms)){const readRoom=next.room.id,readMe=next.me;try{const confirmed=await api.rpc('read',{p_id:latest.id});if(confirmed&&snap?.room?.id===readRoom&&snap.me===readMe){const me=member(readMe);if(me)me.read=Math.max(Number(me.read)||0,Number(latest.created_at_ms));onRead(readRoom,readMe,latest.created_at_ms);}}catch{}}}
       }catch(e){if(version===rev){error=e.message;delay=Math.min(delay*2,60000);}}
       finally{if(version===rev){loading=false;paint();startWatch();schedule();}}
     }
     async function action(fn,after,onError){if(busy)return;busy=true;error='';++rev;loading=false;clearTimeout(timer);paint();try{await fn();if(after)after();await refresh(true);}catch(e){error=e.message;if(onError)onError(e);else toast(error);paint();}finally{busy=false;paint();startWatch();schedule();}}
-    function setActive(on){if(active===on){if(on){syncLayout();composerState();}return;}active=on;syncLayout();if(!on){stopWatch();return;}if(api.signedIn){startWatch();refresh();}if(stage()==='paired'&&tab==='album'&&album===null)loadAlbum();}
+    function setActive(on){
+      const changed=active!==on;active=on;syncLayout();if(on)composerState();
+      // Watch while any screen is visible, not just the chat tab. Remain silent in hidden pages.
+      if(api.signedIn&&!document.hidden){const start=!watchStop;startWatch();if(start||(changed&&on))refresh();}
+      if(on&&stage()==='paired'&&tab==='album'&&album===null)loadAlbum();
+    }
+    function openLatest(){tab='chat';followLatest=true;go('couple');if(active){redraw();bottom();refresh();}}
     function receive(raw){invite=CoupleAPI.parseInvite(raw,api.config);joinError='';remember(raw);return true;}
     async function join(raw,name){guestName=name;joinError='';const x=CoupleAPI.parseInvite(raw,api.config);invite=x;remember(raw);try{api.configure(x.config);await api.auth();await api.rpc('join',{p_name:name,p_code:x.code,p_room:x.room});clearInvite();toast('상대와 연결되었어요.');}catch(e){joinError=e.message;await refresh(true);throw e;}}
     async function createRoom(name){await api.auth();const next=api.randomCode();await api.rpc('create',{p_name:name,p_code:next});code=next;toast('초대 링크를 만들었어요.');}
@@ -1317,11 +1339,49 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       const viewport=vv();viewport?.addEventListener?.('resize',viewportLayout);viewport?.addEventListener?.('scroll',viewportLayout);globalThis.window?.addEventListener?.('resize',viewportLayout);
       document.addEventListener('pointerdown',e=>{if(chatFixed&&e.target?.closest?.('#dg-send')&&document.activeElement===q('#dg-message')&&e.cancelable)e.preventDefault();});
     }
-    if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatch();else if(active){startWatch();refresh();}});
-    return {render,setActive,receive,hasPendingInvite:()=>!!invite,submit,click,input,change};
+    globalThis.window?.addEventListener?.('pagehide',stopWatch);globalThis.window?.addEventListener?.('pageshow',()=>{if(!document.hidden&&api.signedIn){startWatch();refresh();}});
+    if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatch();else if(api.signedIn){startWatch();refresh();}});
+    return {render,setActive,openLatest,receive,hasPendingInvite:()=>!!invite,submit,click,input,change};
   }
   root.CoupleUI={create};
 })(globalThis);
+</script>
+  <script>(function(root,factory){const a=factory();if(typeof module==='object'&&module.exports)module.exports=a;else root.DugeungilAlerts=a;})(globalThis,function(){
+  'use strict';
+  // Keep notification state only in this open page. No message content leaves the app.
+  function tracker({onBadge=()=>{},onAlert=()=>{}}={}){
+    let scope='',known=false,high=-Infinity,ids=new Set(),readAt=0,received=[],older=false,oldest=Infinity,badge={count:0,more:false};
+    function publish(){const unread=received.filter(m=>m.at>readAt);const count=unread.length,more=count>0&&older&&oldest>readAt;const next={count,more};if(next.count!==badge.count||next.more!==badge.more){badge=next;onBadge({...badge});}return {...badge};}
+    function reset(key=''){scope=key;known=false;high=-Infinity;ids.clear();readAt=0;received=[];older=false;oldest=Infinity;publish();}
+    function observe(s,{viewing=false,visible=true}={}){
+      const key=s?.room?.id&&s?.me?String(s.room.id)+':'+String(s.me):'';
+      if(!key||!Array.isArray(s.members)||s.members.length!==2){reset();return {...badge};}
+      if(scope!==key)reset(key);if(s.membershipOnly||s.detailError||!Array.isArray(s.messages))return {...badge};
+      readAt=Math.max(readAt,Number(s.members.find(m=>m.id===s.me)?.read)||0);
+      // The current snapshot contains up to 50 messages; only partner messages count as unread.
+      const all=s.messages.filter(m=>m&&typeof m.id==='string'&&Number.isFinite(Number(m.created_at_ms))).map(m=>({id:m.id,sender:m.sender,at:Number(m.created_at_ms),kind:m.kind})).sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
+      received=all.filter(m=>m.sender!==s.me);older=!!s.hasOlder;oldest=all[0]?.at??Infinity;publish();
+      if(!visible)return {...badge};
+      const fresh=known?received.filter(m=>m.at>=high&&!ids.has(m.id)&&m.at>readAt):[];
+      // Initialize silently with existing history, and suppress duplicate, own, vote/read and old-page events.
+      for(const m of received){if(m.at>high){high=m.at;ids.clear();}if(m.at===high)ids.add(m.id);}
+      known=true;if(fresh.length)onAlert({count:fresh.length,viewing,kind:fresh.at(-1).kind});return {...badge};
+    }
+    function read(room,me,at){if(scope===String(room)+':'+String(me)&&Number.isFinite(Number(at))){readAt=Math.max(readAt,Number(at));publish();}}
+    return {observe,read,reset,summary:()=>({...badge})};
+  }
+  // An original short, non-musical notification chime made from two soft sine pulses.
+  // AudioContext must be unlocked by the user's interaction; never play an alert on page load.
+  function sound({storage,Context=globalThis.AudioContext||globalThis.webkitAudioContext}={}){
+    const key='dugeungil.message-sound.v1';let enabled=true,ctx=null,last=0;
+    try{enabled=storage?.getItem(key)!=='off';}catch{}
+    function setEnabled(on){enabled=!!on;try{storage?.setItem(key,enabled?'on':'off');}catch{}return enabled;}
+    function unlock(){if(!enabled||!Context)return Promise.resolve(false);try{if(!ctx||ctx.state==='closed')ctx=new Context();if(ctx.state==='running')return Promise.resolve(true);return Promise.resolve(ctx.resume()).then(()=>ctx.state==='running',()=>false);}catch{return Promise.resolve(false);}}
+    function play(test=false){if(!enabled||!ctx||ctx.state!=='running')return false;const now=Date.now();if(!test&&now-last<350)return true;last=now;try{const t=ctx.currentTime+.015;for(const [hz,delay] of [[760,0],[1050,.095]]){const tone=ctx.createOscillator(),gain=ctx.createGain(),start=t+delay; tone.type='sine';tone.frequency.setValueAtTime(hz,start);gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(.12,start+.015);gain.gain.exponentialRampToValueAtTime(.0001,start+.105);tone.connect(gain);gain.connect(ctx.destination);tone.onended=()=>{try{tone.disconnect();gain.disconnect();}catch{}};tone.start(start);tone.stop(start+.12);}return true;}catch{return false;}}
+    return {unlock,play,setEnabled,get enabled(){return enabled;},get ready(){return !!ctx&&ctx.state==='running';},get supported(){return !!Context;}};
+  }
+  return {tracker,sound};
+});
 </script>
   <script>(() => {
   'use strict';
@@ -1342,7 +1402,35 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   }
   function toast(text){const t=$('#toast');t.textContent=text;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),3600);}
   const btn=(label,act,cls='primary',data='')=>`<button type="button" class="${cls}" data-act="${act}" ${data}>${E(label)}</button>`;
-  const couple=CoupleUI.create({root:app,go,toast,getRun:()=>run,clock:D.clock,storage:localStorage,fetcher:(...args)=>fetch(...args),base:()=>location.href.split('#')[0],confirm,showModal,closeModal,defaultConfig:globalThis.DUGEUNGIL_COUPLE_CONFIG||null});
+  const messageSound=DugeungilAlerts.sound({storage:localStorage});
+  let messageBadge={count:0,more:false},alertTimer=0;
+  function drawMessageBadge(summary=messageBadge){
+    messageBadge=summary;const badge=$('#dg-unread'),button=$('#nav [data-act=couple]');
+    const label=summary.count+(summary.more?'+':'');
+    if(badge){badge.textContent=label;badge.hidden=!summary.count;}
+    button?.setAttribute?.('aria-label',summary.count?'대화, 안 읽은 메시지 '+label+'개':'대화');
+  }
+  function hideMessageAlert(){clearTimeout(alertTimer);const box=$('#dg-notification');if(box)box.hidden=true;}
+  function showMessageAlert({count,viewing,kind}){
+    if(document.hidden)return;messageSound.play();if(viewing){hideMessageAlert();return;}
+    const box=$('#dg-notification'),label=$('#dg-notification-text');if(!box||!label)return;
+    label.textContent=count>1?'새 메시지 '+count+'개가 도착했어요.':kind==='photo'?'상대가 사진을 보냈어요.':kind==='letter'?'비밀 편지가 도착했어요.':'새 메시지가 도착했어요.';
+    box.hidden=false;clearTimeout(alertTimer);alertTimer=setTimeout(hideMessageAlert,6000);
+  }
+  const messageAlerts=DugeungilAlerts.tracker({onBadge:summary=>{drawMessageBadge(summary);if(!summary.count)hideMessageAlert();},onAlert:showMessageAlert});
+  function showMessageSettings(){
+    showModal('메시지 알림',`<p>두근길을 열어 두면 상대의 새 메시지를 놓치지 않도록 알려드려요.</p><div class="dg-sound-status"><b>알림음</b><span>${messageSound.enabled?'켜짐':'꺼짐'}</span></div>${btn(messageSound.enabled?'알림음 끄기':'알림음 켜기','message-alert-toggle','secondary wide')}${btn('알림음 들어보기','message-alert-test','quiet wide')}<p class="notice">소리는 화면을 한 번 터치한 뒤 재생될 수 있어요. 휴대폰 음량·무음 설정을 확인해주세요. 화면을 잠그거나 앱을 닫았을 때의 푸시 알림은 아직 지원하지 않아요.</p>${btn('닫기','modal-close','primary wide')}`);
+  }
+  function testMessageSound(){
+    if(!messageSound.enabled){toast('먼저 알림음을 켜 주세요.');return;}
+    Promise.race([messageSound.unlock(),new Promise(resolve=>setTimeout(()=>resolve(false),1500))]).then(ok=>{if(!ok||!messageSound.play(true))toast('소리를 재생하지 못했어요. 휴대폰 음량과 브라우저 설정을 확인해 주세요.');else toast('알림음 테스트');});
+  }
+  function unlockMessageSound(){if(messageSound.enabled&&!messageSound.ready)void messageSound.unlock();}
+  document.addEventListener('click',unlockMessageSound,true);
+  document.addEventListener('touchend',unlockMessageSound,{capture:true,passive:true});
+  document.addEventListener('keydown',unlockMessageSound,true);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)hideMessageAlert();});
+  const couple=CoupleUI.create({root:app,go,toast,getRun:()=>run,clock:D.clock,storage:localStorage,fetcher:(...args)=>fetch(...args),base:()=>location.href.split('#')[0],confirm,showModal,closeModal,defaultConfig:globalThis.DUGEUNGIL_COUPLE_CONFIG||null,onSnapshot:(next,opts)=>messageAlerts.observe(next,opts),onRead:(room,me,at)=>messageAlerts.read(room,me,at)});
   function go(v,scroll=true){view=v;render();if(scroll)window.scrollTo({top:0,behavior:'instant'});}
   function stage(v){run.stage=v;persist();go(v);}
   const head=(title,body='',back='home',step=0)=>`${btn('‹ 돌아가기',back,'back')}${step?`<div class="progress" aria-label="준비 단계 ${step}/4">${[1,2,3,4].map(i=>`<span class="${i<=step?'on':''}"></span>`).join('')}</div>`:''}<div class="screen-head"><h1>${E(title)}</h1>${body?`<p>${E(body)}</p>`:''}</div>`;
@@ -1416,8 +1504,8 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     if(!guest&&['guest','guestDone'].includes(view))view='join';
     if(view==='plan'&&run.config.mode!=='course'&&!run.plan&&run.a&&run.b){run.plan=C.plan(run.config,run.a,run.b,run.seed,[],signals());persist();}
     app.innerHTML=(storageError?'<div class="storage-banner">기기 저장 공간을 사용할 수 없어요. 창을 닫기 전 추억 카드나 기록 백업을 저장해 주세요.</div>':'')+(views[view]||home)();
-    nav.innerHTML=[['home','home','홈'],['packs','themes','테마'],['couple','talk','대화'],['history','memories','추억']].map(([v,i,t])=>`<button class="${(view===v||(v==='history'&&view==='record'))?'active':''}" data-act="${v}" aria-current="${(view===v||(v==='history'&&view==='record'))?'page':'false'}">${uiIcon(i,'navicon')}${t}</button>`).join('');
-    document.body?.classList.add('app-ready');couple.setActive(view==='couple');
+    nav.innerHTML=[['home','home','홈'],['packs','themes','테마'],['couple','talk','대화'],['history','memories','추억']].map(([v,i,t])=>`<button class="${(view===v||(v==='history'&&view==='record'))?'active':''}" data-act="${v}" aria-current="${(view===v||(v==='history'&&view==='record'))?'page':'false'}">${uiIcon(i,'navicon')}${t}${v==='couple'?'<span class="dg-unread-badge" id="dg-unread" hidden></span>':''}</button>`).join('');
+    drawMessageBadge();document.body?.classList.add('app-ready');couple.setActive(view==='couple');
   }
   function showModal(title,body){modal.innerHTML=`<h2 id="modal-title">${E(title)}</h2>${body}`;if(!modal.open)modal.showModal();}
   function closeModal(){if(modal.open)modal.close();}
@@ -1469,7 +1557,13 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,id=b.dataset.id;
     try{if(act.startsWith('couple-')){couple.click(b);return;}switch(act){
-      case 'home':case 'packs':case 'history':case 'couple':go(act);break;
+      case 'home':case 'packs':case 'history':go(act);break;
+      case 'couple':if(messageBadge.count){hideMessageAlert();couple.openLatest();}else go(act);break;
+      case 'message-alert-open':hideMessageAlert();closeModal();couple.openLatest();break;
+      case 'message-alert-dismiss':hideMessageAlert();break;
+      case 'message-alert-settings':showMessageSettings();break;
+      case 'message-alert-toggle':messageSound.setEnabled(!messageSound.enabled);showMessageSettings();if(messageSound.enabled)testMessageSound();break;
+      case 'message-alert-test':testMessageSound();break;
       case 'new':fresh();break;case 'new-course':fresh('daily',false,'course');break;case 'course-demo':fresh('daily',true,'course');break;case 'demo':fresh('daily',true);break;
       case 'resume':go(run.stage);break;
       case 'config':case 'a':case 'pair':case 'invite':go(act);break;
@@ -1500,7 +1594,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.2 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며 앱이 열려 있을 때 대화가 갱신됩니다. 시험판 푸시 알림은 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('알겠어요','modal-close','primary wide')}`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.3 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 화면을 잠그거나 앱을 닫았을 때의 푸시 알림은 아직 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
