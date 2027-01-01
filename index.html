@@ -352,6 +352,11 @@ html{scroll-padding-top:126px}
 .dg-group-cards .dg-message{max-width:100%;width:100%;align-items:stretch}
 .dg-group-cards .dg-bubble{max-width:100%;box-sizing:border-box}
 .free-blocks>div .source-link{grid-column:1/-1;justify-self:start}
+
+/* Invite actions remain readable on narrow phones; the token is only in share/copy. */
+.dg-invite-ready{padding:15px 16px;margin:12px 0;background:#e8ede3;border:1px solid #d7e0d2;border-radius:16px;color:#2d4939}
+.dg-invite-ready p{margin:5px 0 0}
+.dg-status .link-btn{font-size:inherit;min-height:36px;display:inline-flex;align-items:center;padding:0 8px}
 </style>
 </head>
 <body>
@@ -781,14 +786,16 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   const same=(a,b)=>!!a&&!!b&&keys.every(k=>a[k]===b[k]);
   function randomCode(crypto=globalThis.crypto){const arr=new Uint8Array(16);crypto.getRandomValues(arr);return Array.from(arr,x=>x.toString(16).padStart(2,'0')).join('');}
   const roomOK=x=>typeof x==='string'&&/^[a-f0-9]{32}$/.test(x), midOK=x=>typeof x==='string'&&/^[-_A-Za-z0-9]{20}$/.test(x);
-  function inviteLink(base,cfg,room,code){
+  function inviteLink(base,cfg,room,code,compact=false){
     cfg=config(cfg);if(!roomOK(room)||!roomOK(code))throw Error('초대 링크를 확인해 주세요.');
     const u=new URL(base);if(u.protocol!=='https:'&&u.hostname!=='localhost')throw Error('배포한 HTTPS 웹 주소에서 초대해 주세요.');
-    u.search='';u.hash='couple='+encodeURIComponent(JSON.stringify({v:2,config:cfg,room,code}));return u.href;
+    u.search=compact?'?v=041':'';u.hash='couple='+(compact?'DG3.'+room+'.'+code:encodeURIComponent(JSON.stringify({v:2,config:cfg,room,code})));return u.href;
   }
-  function parseInvite(raw){
+  function parseInvite(raw,configured){
     const value=String(raw||'').trim();if(value.length>3000)throw Error('초대 링크를 확인해 주세요.');
     const i=value.indexOf('#couple=');if(i<0)throw Error('두근길 커플 초대 링크 전체를 붙여 넣어 주세요.');
+    const short=value.slice(i+8).match(/^DG3\.([a-f0-9]{32})\.([a-f0-9]{32})$/);
+    if(short){if(!configured)throw Error('두근길 최신 배포 주소에서 초대 링크를 열어 주세요.');return {config:config(configured),room:short[1],code:short[2]};}
     try{const x=JSON.parse(decodeURIComponent(value.slice(i+8)));if(x.v!==2||!roomOK(x.room)||!roomOK(x.code))throw Error();return {config:config(x.config),room:x.room,code:x.code};}catch{throw Error('Firebase 방식의 새 초대 링크를 받아 주세요.');}
   }
   // Keep the existing deployed Firebase rule schema: each message contains at
@@ -870,7 +877,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     const fixed=defaultConfig?config(defaultConfig):null;
     let cfg=fixed,marker=null,initializing=null,sd=null,auth=null,db=null,uid=null,rid=null;
     try{const c=get(storage,CONFIG);cfg=fixed||(c?config(c):null);const m=get(storage,SESSION);if(m&&same(m.config,cfg)&&typeof m.uid==='string')marker=m;}catch{}
-    const writes=new Map();
+    const writes=new Map();let pendingJoin=null;
     function configure(c){const next=config(c);if(fixed&&!same(next,fixed))throw Error('이 초대는 현재 두근길 서버와 달라요. 올바른 초대 링크를 받아 주세요.');if(marker&&!same(next,cfg))throw Error('기존 방이 있는 기기에서는 서버를 바꿀 수 없어요.');if(cfg&&!same(cfg,next)){initializing=null;sd=null;auth=null;db=null;}put(storage,CONFIG,next);cfg=next;}
     async function init(){
       if(!cfg)throw Error('먼저 Firebase 웹 앱 설정을 연결해 주세요.');
@@ -904,11 +911,26 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       if(m.kind==='letter'){locked=m.sender!==uid&&Number(m.revealAt)>now();if(!locked){try{body=await val(path(r,'letters/'+id))||'';}catch(e){locked=true;body='';}}}
       return {id,sender:m.sender,kind:m.kind,body,payload:m.payload?{...m.payload,...(m.payload.stops?{stops:Object.values(m.payload.stops)}:{})}:{},created_at:iso(m.createdAt),created_at_ms:m.createdAt,reveal_at:m.revealAt?iso(m.revealAt):null,locked,votes:entries(votes?.[id]).map(([user,choice])=>({user,choice}))};
     }
+    async function confirmJoin(room,task){
+      try{await deadline(task,'초대 수락 결과를 확인하지 못했어요. 같은 링크로 다시 확인해 주세요.');}
+      catch(e){
+        // While an offline write is pending, the Firebase local cache can already
+        // show its optimistic result. Do not report that as a confirmed pairing.
+        if(pendingJoin?.task===task)throw e;
+        try{const recovered=await current();if(recovered?.id===room&&recovered.meta.guest===uid)return recovered.id;}catch{}
+        if(/permission/i.test(String(e?.code||'')+' '+String(e?.message||'')))throw Error('초대 수락이 서버에서 거부됐어요. 같은 방의 최신 링크인지, 24시간 이내인지 확인해 주세요. 그래도 안 되면 운영자가 Firebase 규칙을 확인해야 해요.');
+        throw e;
+      }
+      const joined=await current();if(joined?.id!==room||joined.meta.guest!==uid)throw Error('아직 연결을 확인하지 못했어요. 같은 링크로 다시 확인해 주세요.');return joined.id;
+    }
     async function snapshot(args={}){
+      if(pendingJoin)throw Error('서버의 초대 수락 확인을 기다리고 있어요. 인터넷 연결을 확인해 주세요.');
       const r=await current();if(!r)return {room:null,me:uid,members:[],messages:[],items:[],hasOlder:false};const m=r.meta;
-      const room={id:r.id,anniversary:m.anniversary||null,invite_expires:m.invite?iso(m.issuedAt+86400000):null,paired_at:m.joinedAt?iso(m.joinedAt):null};
+      const room={id:r.id,anniversary:m.anniversary||null,invite_expires:m.invite?iso(m.issuedAt+86400000):null,invite_code:m.host===uid&&!m.guest&&Number(m.issuedAt)+86400000>now()&&roomOK(m.invite)?m.invite:null,paired_at:m.joinedAt?iso(m.joinedAt):null};
       const members=[{id:m.host,name:m.hostName,read:0}];if(m.guest)members.push({id:m.guest,name:m.guestName,read:0});
       if(!m.guest)return {me:uid,room,members,messages:[],items:[],hasOlder:false};
+      if(args.p_membership_only)return {me:uid,room,members,messages:[],items:[],hasOlder:false,membershipOnly:true};
+      try{
       const lim=Math.min(60,Math.max(1,Number(args.p_limit)||50));let before=null;
       if(args.p_before){if(!midOK(args.p_before))throw Error('이전 메시지를 확인할 수 없어요.');const old=await val(path(r.id,'messages/'+args.p_before));if(!old)return {me:uid,room,members,messages:[],items:[],hasOlder:false};before={id:args.p_before,createdAt:old.createdAt};}
       const [raw,items,votes,reads]=await Promise.all([val(msgQuery(r.id,lim+1,before)),val(path(r.id,'items')),val(path(r.id,'votes')),val(path(r.id,'reads'))]);
@@ -917,11 +939,12 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       const messages=await Promise.all(sorted.map(([id,m])=>message(r.id,id,m,votes)));
       const list=entries(items).map(([id,x])=>({id,kind:x.kind,title:x.title,done:!!x.done,due_date:x.due_date||null})).sort((a,b)=>Number(a.done)-Number(b.done)||String(a.due_date||'9999').localeCompare(String(b.due_date||'9999')));
       return {me:uid,room,members,messages:messages.sort(sort),items:list,hasOlder,courseVotes:votes||{}};
+      }catch(e){if(args.p_before)throw e;return {me:uid,room,members,messages:[],items:[],hasOlder:false,detailError:friendly(e).message};}
     }
     async function rpc(name,a={}){
       try{
         await ready();
-        if(name==='snapshot')return snapshot(a);
+        if(name==='snapshot')return await snapshot(a);
         if(name==='create'){
           if(!roomOK(a.p_code)||!a.p_name||a.p_name.length>24)throw Error('이름과 초대 링크를 확인해 주세요.');
           if(await current())throw Error('이미 연결된 방이 있어요.');
@@ -929,8 +952,13 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
         }
         if(name==='join'){
           if(!roomOK(a.p_room)||!roomOK(a.p_code)||!a.p_name||a.p_name.length>24)throw Error('초대 링크와 이름을 확인해 주세요.');
-          if(await current())throw Error('이미 연결된 방이 있어요.');
-          const p=path(a.p_room,'meta/');await update({['users/'+uid]:a.p_room,[p+'guest']:uid,[p+'guestName']:a.p_name,[p+'claim']:a.p_code,[p+'joinedAt']:stamp(),[p+'invite']:null});rid=a.p_room;return rid;
+          if(pendingJoin){if(pendingJoin.room!==a.p_room)throw Error('이전 초대 수락 결과를 먼저 확인해 주세요.');return await confirmJoin(a.p_room,pendingJoin.task);}
+          const existing=await current();
+          if(existing){if(existing.id===a.p_room&&existing.meta.guest===uid)return existing.id;if(existing.id===a.p_room&&existing.meta.host===uid)throw Error('내가 만든 초대 링크예요. 상대방 휴대폰에서 열어 주세요.');throw Error('이 기기에는 다른 커플방이 있어요. 기존 기록을 지키기 위해 변경하지 않았습니다.');}
+          const p=path(a.p_room,'meta/');
+          const task=sd.update(ref(''),{['users/'+uid]:a.p_room,[p+'guest']:uid,[p+'guestName']:a.p_name,[p+'claim']:a.p_code,[p+'joinedAt']:stamp(),[p+'invite']:null});
+          pendingJoin={room:a.p_room,task};const clear=()=>{if(pendingJoin?.task===task)pendingJoin=null;};task.then(clear,clear);
+          return await confirmJoin(a.p_room,task);
         }
         const r=needsRoom(await current(),!['invite','leave','anniversary'].includes(name)),p=path(r.id,'');
         if(name==='invite'){if(r.meta.guest)throw Error('이미 두 사람이 연결되었어요.');if(!roomOK(a.p_code))throw Error('초대 링크를 확인해 주세요.');await update({[p+'/meta/invite']:a.p_code,[p+'/meta/issuedAt']:stamp()});return true;}
@@ -999,19 +1027,28 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   const imageOK=v=>typeof v==='string'&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
   function create({root:app,go,toast,getRun,clock,storage,fetcher,base,confirm,showModal,closeModal,defaultConfig}){
     const api=CoupleAPI.create({storage,fetcher,defaultConfig});
-    let active=false,snap=null,screen='',tab='chat',timer=0,loading=false,busy=false,rev=0,delay=60000,error='',invite=null,code='',watchStop=null,eventTimer=0,connected=null,dirty=false,albumLoading=false,pendingCourse=null,pendingParts=[],pendingGroup=null,pendingTotal=0,pendingIndex=0,editing=null,old=[],hasOlder=false,album=null,images=new Map(),retry=null,composer='text',draft='';
+    let active=false,snap=null,screen='',tab='chat',timer=0,loading=false,busy=false,rev=0,delay=60000,error='',invite=null,code='',watchStop=null,eventTimer=0,connected=null,dirty=false,albumLoading=false,pendingCourse=null,pendingParts=[],pendingGroup=null,pendingTotal=0,pendingIndex=0,editing=null,old=[],hasOlder=false,album=null,images=new Map(),retry=null,composer='text',draft='',joinError='',guestName='';
     const written=new WeakMap();
+    const pendingKey='dugeungil.pending-couple-invite';
+    try{const saved=globalThis.sessionStorage?.getItem(pendingKey);if(saved)invite=CoupleAPI.parseInvite(saved,api.config);}catch{}
+    function linkFor(x){return CoupleAPI.inviteLink(base(),x.config,x.room,x.code,api.fixed&&JSON.stringify(x.config)===JSON.stringify(api.config));}
+    function remember(raw){try{globalThis.sessionStorage?.setItem(pendingKey,raw);}catch{}}
+    function clearInvite(){invite=null;joinError='';guestName='';try{globalThis.sessionStorage?.removeItem(pendingKey);}catch{}}
     const q=s=>app.querySelector(s), member=id=>(snap?.members||[]).find(m=>m.id===id), peer=()=>snap?.members?.find(m=>m.id!==snap.me);
     function stage(){return !api.signedIn?'setup':!snap?'loading':!snap.room?'lobby':!peer()?'waiting':'paired';}
-    function status(){return error?'<span class="dg-error">'+E(error)+'</span>':busy?'처리하는 중…':loading?'연결 확인 중…':stage()==='paired'?(connected===true?'실시간 연결됨 · 앱을 열어 두세요':connected===false?'서버 연결 끊김 · 인터넷 확인':'실시간 연결 확인 중…'):stage()==='waiting'?(connected===false?'서버 연결 끊김 · 인터넷 확인':'상대방 연결을 기다리는 중'):'시험판 · 로그인 정보는 이 브라우저에 보관해요';}
+    function status(){return (joinError||error)?'<span class="dg-error">'+E(joinError||error)+'</span> '+button('다시 확인','refresh','link-btn'):busy?'처리하는 중…':loading?'연결 확인 중…':stage()==='paired'?(connected===true?'실시간 연결됨 · 앱을 열어 두세요':connected===false?'서버 연결 끊김 · 인터넷 확인':'실시간 연결 확인 중…'):stage()==='waiting'?(connected===false?'서버 연결 끊김 · 인터넷 확인':'상대방 연결을 기다리는 중'):'시험판 · 로그인 정보는 이 브라우저에 보관해요';}
     function pending(){return pendingCourse?`<div class="dg-pending"><div><b>공유할 코스${pendingParts.length?' · 남은 '+(pendingParts.length+1)+'장':''}</b><p>${E(pendingCourse.area)} · ${E(pendingCourse.date)} · ${pendingCourse.stops.length}곳</p></div>${stage()==='paired'?button(pendingParts.length?'전체 일정 보내기':'보내기','send-course','primary'):''}${button('취소','cancel-course','link-btn')}</div>`:'';}
     function setup(){
-      return `<div class="dg-welcome"><div class="dg-emblem">${icon('talk')}</div><h1>우리 둘만의 이야기</h1><p>데이트를 함께 계획하고, 일상의 작은 순간도 나누세요.</p></div>${pending()}<section class="card dg-form"><h2>초대받았어요</h2><form id="couple-invite-form"><label for="dg-link" class="label">상대방의 초대 링크</label><textarea class="textarea" id="dg-link" name="link" rows="2" maxlength="3000" placeholder="링크를 붙여 넣어 주세요">${E(invite?CoupleAPI.inviteLink(base(),invite.config,invite.room,invite.code):'')}</textarea><label class="label" for="dg-guest">내 이름</label><input class="input" id="dg-guest" name="name" maxlength="24" required placeholder="상대에게 보이는 이름"><button class="primary wide" type="submit">초대 수락하고 시작하기</button></form></section><section class="card dg-form"><h2>새 커플방 만들기</h2><p class="small">${api.fixed?'내 이름을 적으면 초대 링크를 만들 수 있어요.':'앱 운영자가 처음 한 번 연결하면 돼요. 상대는 초대 링크만 열면 됩니다.'}</p><form id="couple-setup-form">${api.fixed?'':`<label class="label" for="dg-config">Firebase 웹 앱 공개 설정</label><textarea class="textarea" id="dg-config" name="config" rows="5" maxlength="6000" required autocomplete="off" placeholder="firebaseConfig 전체를 붙여 넣어 주세요">${E(api.config?JSON.stringify(api.config,null,2):'')}</textarea>`}<label class="label" for="dg-name">내 이름</label><input class="input" id="dg-name" name="name" maxlength="24" required placeholder="상대에게 보이는 이름"><button class="primary wide" type="submit">내 방 만들기</button></form>${api.fixed?'':'<p class="small">Firebase 전용 프로젝트의 Realtime Database, 익명 로그인과 접근 규칙을 먼저 설정해 주세요. 비밀 키나 비밀번호는 입력하지 마세요.</p>'}</section>${privacy()}`;
+      return `<div class="dg-welcome"><div class="dg-emblem">${icon('talk')}</div><h1>우리 둘만의 이야기</h1><p>데이트를 함께 계획하고, 일상의 작은 순간도 나누세요.</p></div>${pending()}<section class="card dg-form"><h2>초대받았어요</h2><form id="couple-invite-form"><label for="dg-link" class="label">상대방의 초대 링크</label><textarea class="textarea" id="dg-link" name="link" rows="2" maxlength="3000" placeholder="링크를 붙여 넣어 주세요">${E(invite?linkFor(invite):'')}</textarea><label class="label" for="dg-guest">내 이름</label><input class="input" id="dg-guest" name="name" maxlength="24" required value="${E(guestName)}" placeholder="상대에게 보이는 이름"><button class="primary wide" type="submit">초대 수락하고 시작하기</button></form></section><section class="card dg-form"><h2>새 커플방 만들기</h2><p class="small">${api.fixed?'내 이름을 적으면 초대 링크를 만들 수 있어요.':'앱 운영자가 처음 한 번 연결하면 돼요. 상대는 초대 링크만 열면 됩니다.'}</p><form id="couple-setup-form">${api.fixed?'':`<label class="label" for="dg-config">Firebase 웹 앱 공개 설정</label><textarea class="textarea" id="dg-config" name="config" rows="5" maxlength="6000" required autocomplete="off" placeholder="firebaseConfig 전체를 붙여 넣어 주세요">${E(api.config?JSON.stringify(api.config,null,2):'')}</textarea>`}<label class="label" for="dg-name">내 이름</label><input class="input" id="dg-name" name="name" maxlength="24" required placeholder="상대에게 보이는 이름"><button class="primary wide" type="submit">내 방 만들기</button></form>${api.fixed?'':'<p class="small">Firebase 전용 프로젝트의 Realtime Database, 익명 로그인과 접근 규칙을 먼저 설정해 주세요. 비밀 키나 비밀번호는 입력하지 마세요.</p>'}</section>${privacy()}`;
     }
     function privacy(){return `<details class="dg-privacy"><summary>연결과 기록 안내</summary><p>초대는 24시간 유효하며 한 사람만 사용할 수 있어요. 대화·사진·일정은 연결한 서버에 저장되고 서버 운영자가 접근할 수 있습니다. 종단 간 암호화는 제공하지 않습니다. 브라우저 데이터 삭제, 기기·주소 변경 시 기존 익명 계정을 복구하지 못할 수 있어요. 다른 사람이 사용하는 기기에서는 연결하지 마세요. 이 시험판에는 푸시 알림이 없습니다.</p></details>`;}
-    function lobby(){return `<div class="dg-welcome"><div class="dg-emblem">${icon('talk')}</div><h1>둘만의 방을 시작해요</h1><p>아직 연결된 커플방이 없어요.</p></div>${pending()}<section class="card dg-form"><h2>새 방 만들기</h2><form id="couple-create-form"><label for="dg-name2" class="label">내 이름</label><input class="input" name="name" id="dg-name2" maxlength="24" required><button class="primary wide" type="submit">초대 링크 만들기</button></form></section><section class="card dg-form"><h2>초대받았어요</h2><form id="couple-invite-form"><label class="label" for="dg-link2">초대 링크</label><textarea class="textarea" name="link" id="dg-link2" maxlength="3000" required>${E(invite?CoupleAPI.inviteLink(base(),invite.config,invite.room,invite.code):'')}</textarea><label class="label" for="dg-guest2">내 이름</label><input class="input" name="name" id="dg-guest2" maxlength="24" required><button type="submit" class="primary wide">연결하기</button></form></section>${privacy()}`;}
+    function lobby(){return `<div class="dg-welcome"><div class="dg-emblem">${icon('talk')}</div><h1>둘만의 방을 시작해요</h1><p>아직 연결된 커플방이 없어요.</p></div>${pending()}<section class="card dg-form"><h2>새 방 만들기</h2><form id="couple-create-form"><label for="dg-name2" class="label">내 이름</label><input class="input" name="name" id="dg-name2" maxlength="24" required><button class="primary wide" type="submit">초대 링크 만들기</button></form></section><section class="card dg-form"><h2>초대받았어요</h2><form id="couple-invite-form"><label class="label" for="dg-link2">초대 링크</label><textarea class="textarea" name="link" id="dg-link2" maxlength="3000" required>${E(invite?linkFor(invite):'')}</textarea><label class="label" for="dg-guest2">내 이름</label><input class="input" name="name" id="dg-guest2" maxlength="24" required value="${E(guestName)}"><button type="submit" class="primary wide">연결하기</button></form></section>${privacy()}`;}
     function waiting(){return `<div class="dg-welcome"><div class="dg-emblem">${icon('invite')}</div><h1>상대를 초대해요</h1><p>${E(member(snap.me)?.name||'나')}님의 방이 준비됐어요.</p></div>${pending()}<section class="card dg-form"><h2>한 사람에게만 보내기</h2><p class="small">24시간 안에 상대가 링크를 열어 이름을 입력하면 연결돼요.</p><div id="dg-invite">${invitePanel()}</div></section><div class="actions">${button('지금 연결 확인','refresh','secondary')}${button('방 삭제','leave','danger')}</div>${privacy()}`;}
-    function invitePanel(){if(snap?.room?.paired_at)return '<p>이 방은 이전에 연결된 적이 있어요. 새 상대에게 기존 기록이 노출되지 않도록 다시 초대할 수 없습니다. 방을 삭제한 후 새 방을 만들어 주세요.</p>';return code?`<textarea id="dg-share-link" class="textarea" rows="3" readonly aria-label="초대 링크">${E(CoupleAPI.inviteLink(base(),api.config,snap.room.id,code))}</textarea>${button('초대 링크 보내기','copy','primary wide')}${button('새 링크 만들기','new-invite','link-btn')}`:`<p>이 기기에서 공유할 새 초대 링크를 만들어 주세요. 이전 링크는 사용할 수 없게 됩니다.</p>${button('초대 링크 만들기','new-invite','primary wide')}`;}
+    function invitePanel(){
+      if(snap?.room?.paired_at)return '<p>이 방은 이전에 연결된 적이 있어요. 새 상대에게 기존 기록이 노출되지 않도록 다시 초대할 수 없습니다.</p>';
+      if(!code)return '<p class="small">사용할 수 있는 링크가 없거나 만료됐어요. 기존 방은 유지하고 새 초대 링크를 만들 수 있어요.</p>'+button('초대 링크 만들기','new-invite','primary wide');
+      return '<div class="dg-invite-ready"><b>초대 링크 준비 완료</b><p class="small">'+(snap.room.invite_expires?'유효 기한: '+E(dateText(snap.room.invite_expires)):'24시간 이내에 수락해 주세요.')+'</p></div>'+button('초대 링크 보내기','copy','primary wide')+'<div class="actions">'+button('링크 복사','copy-only','secondary')+button('새 링크 만들기','new-invite','link-btn')+'</div>';
+    }
     function meta(){const me=member(snap.me),p=peer(),ann=snap.room?.anniversary;return `<div class="dg-avatar">${icon('talk')}</div><div class="grow"><h1>${E(me?.name||'나')} <span class="dg-amp">&amp;</span> ${E(p?.name||'상대')}</h1><p>${ann?'우리의 기념일 '+E(ann):'둘만의 공간'}</p></div>${button('관리','manage','link-btn')}`;}
     function message(m){
       const mine=m.sender===snap.me,name=member(m.sender)?.name||'상대',when=E(dateText(m.created_at)),read=mine&&Number(peer()?.read)>=Number(m.created_at_ms),body=E(m.body);
@@ -1053,16 +1090,35 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       replace('#dg-room-head',meta());replace('#dg-pending',pending());const el=q('#dg-feed');if(el){const before=el.scrollHeight-el.scrollTop-el.clientHeight;const markup=feed();if(written.get(el)!==markup){const scroll=el.scrollTop,height=el.scrollHeight;el.innerHTML=markup;written.set(el,markup);if(forceBottom||before<100)el.scrollTop=el.scrollHeight;else if(old.length)el.scrollTop=Math.max(0,scroll+el.scrollHeight-height);}}
       replace('#dg-items',items());replace('#dg-plans',plans());if(tab==='album')replace('#dg-album',albumMarkup());
     }
-    function schedule(){clearTimeout(timer);if(!active||!api.signedIn||document.hidden)return;const due=messages().filter(m=>m.locked).map(m=>Date.parse(m.reveal_at)-Date.now()).filter(Number.isFinite);const next=due.length?Math.max(1000,Math.min(...due)+500):60000;timer=setTimeout(()=>refresh(),dirty?200:Math.min(delay,next,60000));}
+    function schedule(){clearTimeout(timer);if(!active||!api.signedIn||document.hidden)return;const due=messages().filter(m=>m.locked).map(m=>Date.parse(m.reveal_at)-Date.now()).filter(Number.isFinite);const next=due.length?Math.max(1000,Math.min(...due)+500):60000;timer=setTimeout(()=>refresh(),dirty?200:Math.min(delay,next,stage()==='waiting'?4000:60000));}
     function stopWatch(){clearTimeout(timer);clearTimeout(eventTimer);if(watchStop)watchStop();watchStop=null;connected=null;dirty=false;}
     function startWatch(){if(watchStop||!active||!api.signedIn||document.hidden)return;
-      watchStop=api.subscribe(()=>{dirty=true;clearTimeout(eventTimer);eventTimer=setTimeout(()=>{if(!busy&&!loading&&active&&!document.hidden)refresh();},180);},online=>{connected=online;paint();},e=>{error=e.message;connected=false;paint();});
+      watchStop=api.subscribe(()=>{dirty=true;clearTimeout(eventTimer);eventTimer=setTimeout(()=>{if(!busy&&!loading&&active&&!document.hidden)refresh();},180);},online=>{connected=online;paint();},e=>{error=e.message;paint();});
     }
-    function apply(next){const previous=snap?.room?.id;if(previous&&previous!==next?.room?.id){old=[];images.clear();album=null;code='';tab='chat';hasOlder=false;draft='';retry=null;}if(previous&&previous===next?.room?.id&&snap?.messages?.length){const latest=new Set((next.messages||[]).map(m=>m.id)),saved=new Set(old.map(m=>m.id));old.push(...snap.messages.filter(m=>!latest.has(m.id)&&!saved.has(m.id)));}snap=next;if(next.courseVotes){for(const m of old)m.votes=Object.entries(next.courseVotes[m.id]||{}).map(([user,choice])=>({user,choice}));}if(peer())code='';}
+    function apply(next){
+      const previous=snap?.room?.id,sameRoom=!!previous&&previous===next?.room?.id,partial=next.membershipOnly||next.detailError;
+      if(previous&&!sameRoom){old=[];images.clear();album=null;code='';tab='chat';hasOlder=false;draft='';retry=null;}
+      if(sameRoom&&partial){const read=new Map(snap.members.map(m=>[m.id,m.read]));next={...next,messages:snap.messages,items:snap.items,hasOlder:snap.hasOlder,members:next.members.map(m=>({...m,read:read.get(m.id)||0}))};}
+      else if(sameRoom&&snap?.messages?.length){const latest=new Set((next.messages||[]).map(m=>m.id)),saved=new Set(old.map(m=>m.id));old.push(...snap.messages.filter(m=>!latest.has(m.id)&&!saved.has(m.id)));}
+      snap=next;
+      if(next.courseVotes){for(const m of old)m.votes=Object.entries(next.courseVotes[m.id]||{}).map(([user,choice])=>({user,choice}));}
+      code=peer()?'':next.room?.invite_code||'';
+      if(peer()&&invite?.room===next.room?.id&&next.room?.id){clearInvite();}
+    }
     async function refresh(force=false){
       if(!api.signedIn||(!force&&(!active||loading||busy||document.hidden)))return schedule();
       clearTimeout(timer);dirty=false;const version=++rev;loading=true;paint();
-      try{const next=await api.rpc('snapshot');if(version!==rev)return;if(!next||typeof next!=='object'||!Array.isArray(next.messages))throw Error('서버 응답을 확인하지 못했어요.');const priorPhotos=(snap?.messages||[]).filter(m=>m.kind==='photo').map(m=>m.id).join();apply(next);error='';delay=60000;if(tab==='album'&&priorPhotos!==next.messages.filter(m=>m.kind==='photo').map(m=>m.id).join())loadAlbum();
+      try{
+        if(stage()!=='paired'){
+          const membership=await api.rpc('snapshot',{p_membership_only:true});if(version!==rev)return;
+          if(!membership||!Array.isArray(membership.members)||!Array.isArray(membership.messages))throw Error('연결 정보를 확인하지 못했어요.');
+          apply(membership);error='';delay=4000;paint();
+          if(!peer())return;
+        }
+        const next=await api.rpc('snapshot');if(version!==rev)return;if(!next||typeof next!=='object'||!Array.isArray(next.messages))throw Error('서버 응답을 확인하지 못했어요.');
+        const priorPhotos=(snap?.messages||[]).filter(m=>m.kind==='photo').map(m=>m.id).join();apply(next);
+        if(next.detailError){error='두 사람은 연결됐어요. 대화 목록을 불러오지 못했습니다. '+next.detailError;delay=5000;paint();return;}
+        error='';delay=60000;if(tab==='album'&&priorPhotos!==next.messages.filter(m=>m.kind==='photo').map(m=>m.id).join())loadAlbum();
         for(const m of old.filter(x=>x.locked&&Date.parse(x.reveal_at)<=Date.now()).slice(0,3)){try{const found=await api.rpc('message',{p_id:m.id});if(version!==rev)return;if(found)old=old.map(x=>String(x.id)===String(m.id)?found:x);}catch{}}
         paint();
         if(active&&tab==='chat'&&peer()&&!document.hidden){const latest=next.messages.at(-1);if(latest&&Number(member(next.me)?.read||0)<Number(latest.created_at_ms))await api.rpc('read',{p_id:latest.id}).catch(()=>{});}
@@ -1071,8 +1127,8 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     }
     async function action(fn,after){if(busy)return;busy=true;error='';++rev;loading=false;clearTimeout(timer);paint();try{await fn();if(after)after();await refresh(true);}catch(e){error=e.message;toast(error);paint();}finally{busy=false;paint();startWatch();schedule();}}
     function setActive(on){if(active===on)return;active=on;if(!on){stopWatch();return;}if(api.signedIn){startWatch();refresh();}if(stage()==='paired'&&tab==='album'&&album===null)loadAlbum();}
-    function receive(raw){invite=CoupleAPI.parseInvite(raw,api.config);return true;}
-    async function join(raw,name){const x=CoupleAPI.parseInvite(raw,api.config);invite=x;api.configure(x.config);await api.auth();await api.rpc('join',{p_name:name,p_code:x.code,p_room:x.room});invite=null;toast('상대와 연결되었어요.');}
+    function receive(raw){invite=CoupleAPI.parseInvite(raw,api.config);joinError='';remember(raw);return true;}
+    async function join(raw,name){guestName=name;joinError='';const x=CoupleAPI.parseInvite(raw,api.config);invite=x;remember(raw);try{api.configure(x.config);await api.auth();await api.rpc('join',{p_name:name,p_code:x.code,p_room:x.room});clearInvite();toast('상대와 연결되었어요.');}catch(e){joinError=e.message;await refresh(true);throw e;}}
     async function createRoom(name){await api.auth();const next=api.randomCode();await api.rpc('create',{p_name:name,p_code:next});code=next;toast('초대 링크를 만들었어요.');}
     function send(kind,body,payload={},photo=null,reveal=null){
       const signature=JSON.stringify([kind,body,payload,photo,reveal]);
@@ -1109,7 +1165,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     function click(b){const act=b.dataset.act.slice(7),id=b.dataset.id,value=b.dataset.value;if(act==='share'){if(!busy)shareCourse();return;}if(busy&&!['tab','manage'].includes(act))return;
       switch(act){
         case 'refresh':refresh(true);break;
-        case 'copy':{const el=q('#dg-share-link');if(!el)break;(async()=>{try{if(navigator.share){await navigator.share({title:'두근길 커플방 초대',text:el.value});return;}if(navigator.clipboard){await navigator.clipboard.writeText(el.value);toast('초대 링크를 복사했어요.');return;}}catch(e){if(e.name==='AbortError')return;}el.focus();el.select();toast('선택된 링크를 길게 눌러 복사해 주세요.');})();break;}
+        case 'copy':case 'copy-only':{if(!snap?.room||!code)break;const link=linkFor({config:api.config,room:snap.room.id,code});(async()=>{try{if(act==='copy'&&navigator.share){await navigator.share({title:'두근길 커플방 초대',url:link});return;}}catch(e){if(e.name==='AbortError')return;}try{if(navigator.clipboard){await navigator.clipboard.writeText(link);toast('초대 링크를 복사했어요. 상대에게 보내 주세요.');return;}}catch{}showModal('초대 링크 복사','<p class="small">아래 링크를 길게 눌러 전체를 복사해 주세요.</p><textarea class="textarea" rows="4" readonly aria-label="초대 링크">'+E(link)+'</textarea><button type="button" class="primary wide" data-act="modal-close">닫기</button>');})();break;}
         case 'new-invite':action(async()=>{const next=api.randomCode();await api.rpc('invite',{p_code:next});code=next;});break;
         case 'tab':if(!['chat','shared','album'].includes(value))break;tab=value;if(tab==='album')album=null;redraw();if(tab==='chat')refresh();break;
         case 'compose':if(!['text','letter','question'].includes(value))break;composer=value;replace('#dg-compose',compose());q('#dg-message')?.focus();break;
@@ -1130,7 +1186,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     function input(el){if(el?.id==='dg-message')draft=el.value.slice(0,2000);}
     function change(el){if(el?.id!=='dg-photo-file')return;const file=el.files?.[0];el.value='';if(!file||busy)return;confirm('사진을 상대와 공유할까요?','사진은 작은 JPEG로 변환되어 서버에 저장되며 상대방도 볼 수 있어요.',()=>action(async()=>{const img=await compress(file);await send('photo','',{},img);},()=>toast('사진을 보냈어요.')),'보내기');}
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatch();else if(active){startWatch();refresh();}});
-    return {render,setActive,receive,submit,click,input,change};
+    return {render,setActive,receive,hasPendingInvite:()=>!!invite,submit,click,input,change};
   }
   root.CoupleUI={create};
 })(globalThis);
@@ -1312,13 +1368,14 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.0 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며 앱이 열려 있을 때 대화가 갱신됩니다. 시험판 푸시 알림은 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('알겠어요','modal-close','primary wide')}`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.1 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며 앱이 열려 있을 때 대화가 갱신됩니다. 시험판 푸시 알림은 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('알겠어요','modal-close','primary wide')}`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
   // Deep links contain only explicit invite/answer data; never transmit over the network.
   try{if(location.hash.startsWith('#couple=')){couple.receive(location.hash);view='couple';historyReplaceHash();}else if(location.hash.startsWith('#join=')){const x=C.decode(location.hash.slice(6),'invite');guest={id:x.id,config:x.data,profile:null};view='guest';}else if(location.hash.startsWith('#answer=')){if(run?.a&&['pair','b','plan'].includes(run.stage)){const code=location.hash.slice(8);C.decode(code,'answer',run.id);view='invite';render();$('#answer-code').value=code;historyReplaceHash();return;}toast('이 답장을 받으려면 먼저 초대한 모험을 열어주세요.');} }catch(e){toast(e.message);}
   function historyReplaceHash(){try{window.history.replaceState(null,'',location.pathname+location.search)}catch{}}
+  if(view==='home'&&couple.hasPendingInvite())view='couple';
   render();
   // Remove codes from the current URL after reading, when the host allows it.
   if(location.hash.startsWith('#join='))historyReplaceHash();
