@@ -442,6 +442,13 @@ html.dg-chat-active .dg-notification{top:calc(var(--dg-vv-top,0px) + 6px)}
 .dg-notification .dg-notice-dismiss{font-size:23px;color:#52685a;background:#e9eee3;border-radius:11px;min-height:42px;min-width:40px;padding:0}
 .dg-sound-status{display:flex;justify-content:space-between;align-items:center;padding:14px;background:#ebf0e5;border-radius:13px;margin:14px 0;color:#304e3e}
 .dg-alert-settings{white-space:nowrap;flex:none}
+
+/* Separate full-width dialog controls, including the 6px outer focus ring. */
+dialog .dialog-action-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin:18px 0 8px}
+dialog .dialog-action-stack>.wide{display:flex;width:100%;min-width:0}
+dialog > button.wide + button.wide{margin-top:16px}
+dialog .dialog-action-stack+button.wide{margin-top:8px}
+dialog h2[tabindex="-1"]:focus{outline:none}
 </style>
 </head>
 <body>
@@ -1419,7 +1426,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   }
   const messageAlerts=DugeungilAlerts.tracker({onBadge:summary=>{drawMessageBadge(summary);if(!summary.count)hideMessageAlert();},onAlert:showMessageAlert});
   function showMessageSettings(){
-    showModal('메시지 알림',`<p>두근길을 열어 두면 상대의 새 메시지를 놓치지 않도록 알려드려요.</p><div class="dg-sound-status"><b>알림음</b><span>${messageSound.enabled?'켜짐':'꺼짐'}</span></div>${btn(messageSound.enabled?'알림음 끄기':'알림음 켜기','message-alert-toggle','secondary wide')}${btn('알림음 들어보기','message-alert-test','quiet wide')}<p class="notice">소리는 화면을 한 번 터치한 뒤 재생될 수 있어요. 휴대폰 음량·무음 설정을 확인해주세요. 화면을 잠그거나 앱을 닫았을 때의 푸시 알림은 아직 지원하지 않아요.</p>${btn('닫기','modal-close','primary wide')}`);
+    showModal('메시지 알림',`<p>두근길을 열어 두면 상대의 새 메시지를 놓치지 않도록 알려드려요.</p><div class="dg-sound-status"><b>알림음</b><span>${messageSound.enabled?'켜짐':'꺼짐'}</span></div><div class="dialog-action-stack">${btn(messageSound.enabled?'알림음 끄기':'알림음 켜기','message-alert-toggle','secondary wide')}${btn('알림음 들어보기','message-alert-test','quiet wide')}</div><p class="notice">소리는 화면을 한 번 터치한 뒤 재생될 수 있어요. 휴대폰 음량·무음 설정을 확인해주세요. 화면을 잠그거나 앱을 닫았을 때의 푸시 알림은 아직 지원하지 않아요.</p>${btn('닫기','modal-close','primary wide')}`);
   }
   function testMessageSound(){
     if(!messageSound.enabled){toast('먼저 알림음을 켜 주세요.');return;}
@@ -1507,7 +1514,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     nav.innerHTML=[['home','home','홈'],['packs','themes','테마'],['couple','talk','대화'],['history','memories','추억']].map(([v,i,t])=>`<button class="${(view===v||(v==='history'&&view==='record'))?'active':''}" data-act="${v}" aria-current="${(view===v||(v==='history'&&view==='record'))?'page':'false'}">${uiIcon(i,'navicon')}${t}${v==='couple'?'<span class="dg-unread-badge" id="dg-unread" hidden></span>':''}</button>`).join('');
     drawMessageBadge();document.body?.classList.add('app-ready');couple.setActive(view==='couple');
   }
-  function showModal(title,body){modal.innerHTML=`<h2 id="modal-title">${E(title)}</h2>${body}`;if(!modal.open)modal.showModal();}
+  function showModal(title,body){const info=title==='두근길 사용 안내'||title==='메시지 알림';modal.innerHTML=`<h2 id="modal-title"${info?' tabindex="-1"':''}>${E(title)}</h2>${body}`;if(!modal.open)modal.showModal();if(info){modal.querySelector?.('#modal-title')?.focus?.({preventScroll:true});modal.scrollTop=0;}}
   function closeModal(){if(modal.open)modal.close();}
   let onConfirm=null;
   function confirm(title,message,fn,label='계속하기'){onConfirm=fn;showModal(title,`<p>${E(message)}</p><div class="actions">${btn('취소','modal-close','quiet')}${btn(label,'confirm','primary')}</div>`);}
@@ -1594,7 +1601,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.3 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 화면을 잠그거나 앱을 닫았을 때의 푸시 알림은 아직 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.4 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 화면을 잠그거나 앱을 닫았을 때의 푸시 알림은 아직 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
