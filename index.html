@@ -1438,7 +1438,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   return {m,instance:m.getMessaging(app)};
  }
  function create({storage,env=globalThis,pushConfig,call,getContext,onChange=()=>{},loader=sdkLoader,clock=Date.now}){
-  let local={},state='off',detail='',working=false,sdk=null,reg=null,unsubscribe=null,restored=false,attempt=0,updateBusy=false,lastFid='',lastUpload=0;
+  let local={},state='off',detail='',working=false,sdk=null,reg=null,unsubscribe=null,restored=false,attempt=0,updateBusy=false,lastFid='',lastUpload=0,phase='permission';
   try{local=JSON.parse(storage.getItem(STORAGE)||'{}')||{};}catch{}
   const paired=()=>{const c=getContext();return c?.paired&&c.room&&c.me&&c.config?.projectId==='dugeungil'?c:null;};
   const permission=()=>env.Notification?.permission||'default';
@@ -1451,8 +1451,10 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
    if(!pushConfig?.vapidKey||pushConfig.projectId!=='dugeungil')throw Error('푸시 공개 키 설정이 필요해요.');
    const base=new URL('./',env.location.href);
    const worker=new URL('firebase-messaging-sw.js',base);
+   phase='worker';
    reg=await limited(env.navigator.serviceWorker.register(worker.href,{scope:base.pathname,updateViaCache:'none'}));
    if(!reg.active){const active=await limited(env.navigator.serviceWorker.ready);if(active.scope!==reg.scope)throw Error('설치된 앱을 다시 열어 주세요.');reg=active;}
+   phase='sdk';
    sdk=await limited(loader(c.config));
    if(!unsubscribe)unsubscribe=sdk.m.onMessage(sdk.instance,p=>{const kind=p?.data?.dgKind;if(!['message','test'].includes(kind)||permission()!=='granted'||state!=='on'||!paired()||env.document?.hidden)return;try{
     // Never display arbitrary message contents, even if the payload unexpectedly contains them.
@@ -1466,10 +1468,12 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   }
   async function register(c,id,replace){
    await prepare(c);
+   phase='fcm';
    let stop=()=>{};
    try{
     const got=new Promise(resolve=>{stop=sdk.m.onRegistered(sdk.instance,resolve);});
     const [,fid]=await limited(Promise.all([sdk.m.register(sdk.instance,{vapidKey:pushConfig.vapidKey,serviceWorkerRegistration:reg}),got]));
+    phase='server';
     await upload(fid,c,id,replace);
    }finally{stop();}
    // Later FID changes may be reported while the page is open; never silently replace another device.
@@ -1482,7 +1486,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   async function enable(){
    if(working)return;const c=paired(),available=support(env);
    if(available!=='ok'||!c){notify('off',available==='install'?'홈 화면에 두근길을 추가한 뒤 열어 주세요.':'두 사람이 연결된 커플방과 지원 브라우저가 필요해요.');return;}
-   working=true;restored=true;const gen=++attempt;notify('checking','알림 연결 중…');
+   phase='permission';working=true;restored=true;const gen=++attempt;notify('checking','알림 연결 중…');
    try{
     // Request permission directly from the click handler, before the first network await.
     const result=permission()==='granted'?'granted':await env.Notification.requestPermission();
@@ -1495,14 +1499,35 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
    }catch(e){notify('error',human(e));}finally{working=false;onChange(summary());}
   }
   function validDevice(id){return typeof id==='string'&&/^[a-f0-9]{32}$/.test(id);}
+  // Show the failed step, never arbitrary SDK/server messages, tokens, IDs or keys.
   function human(e){
-   const code=String(e?.code||'');if(/not-found|unavailable|internal|deadline-exceeded|network|fetch/i.test(code+' '+String(e?.message||'')))return '알림 서버에 연결하지 못했어요. Cloudflare 알림 서버 배포 및 인터넷 연결을 확인해 주세요.';
-   return /^이 브라우저|^두근길|^커플방|^기기 알림|^아이폰|^알림 등록|^설치된 앱|^다른 기기|^알림을 먼저|^푸시 공개 키|^서버가 알림/.test(String(e?.message||''))?String(e.message).slice(0,180):'알림 연결에 실패했어요. 권한과 서버 연결을 확인하고 다시 시도해 주세요.';
+   const msg=String(e?.message||''),code=String(e?.code||'');
+   const stages={permission:'아이폰 알림 권한',worker:'알림 서비스 워커',sdk:'Firebase 알림 모듈',fcm:'Firebase 기기 등록',server:'Cloudflare 기기 등록',status:'Cloudflare 등록 확인',disable:'Cloudflare 알림 해제',test:'서버 시험 발송'};
+   const knownMessages={
+    '알림 서버의 Firebase 연결 설정이 필요해요.':'서버에 Firebase 비밀 키 설정이 필요해요.',
+    '알림 서버의 Firebase 인증을 확인해 주세요.':'서비스 계정 인증에 실패했어요.',
+    '알림 서버의 Firebase 접근 권한을 확인해 주세요.':'서비스 계정의 Firebase 데이터베이스 접근에 실패했어요.',
+    '알림 서버가 저장 상태를 확인하지 못했어요.':'Firebase 알림 등록 기록의 저장 상태를 확인하지 못했어요.',
+    '기기 연결을 다시 확인해 주세요.':'Firebase 사용자 인증을 확인하지 못했어요.',
+    '두 사람이 연결된 커플방에서 이용해 주세요.':'서버에서 커플방 연결을 확인하지 못했어요.',
+    '다른 기기 연결 또는 빠른 재시도입니다. 잠시 뒤 직접 알림을 켜 주세요.':'다른 기기 연결 또는 빠른 재시도입니다. 잠시 뒤 다시 켜 주세요.',
+    '알림 등록 정보를 확인해 주세요.':'기기 등록 정보가 맞지 않아요.',
+    '알림을 먼저 켜거나 1분 뒤 다시 테스트해 주세요.':'알림을 먼저 켜거나 1분 뒤 다시 시험해 주세요.',
+    '알림 발송을 완료하지 못했어요. 알림 등록을 다시 확인해 주세요.':'Firebase 알림 발송에 실패했어요.',
+    '아이폰 또는 브라우저 설정에서 알림을 허용해 주세요.':'아이폰 설정에서 알림을 허용해 주세요.',
+    '서버 응답을 기다리고 있어요. 연결을 확인한 뒤 다시 시도해 주세요.':'연결 시간이 초과됐어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.',
+    '설치된 앱을 다시 열어 주세요.':'홈 화면의 두근길을 다시 열어 주세요.',
+    '이 브라우저에서는 웹 푸시를 사용할 수 없어요.':'이 브라우저에서는 웹 푸시를 사용할 수 없어요.'
+   };
+   const knownCodes=new Set(['messaging/unsupported-browser','messaging/permission-blocked','messaging/permission-default','messaging/failed-service-worker-registration','messaging/token-subscribe-failed','messaging/token-update-failed','messaging/token-subscribe-no-token','messaging/registration-failed','messaging/registration-not-found','messaging/invalid-vapid-key','installations/request-failed','installations/app-offline','installations/missing-app-config-values','unauthenticated','permission-denied','failed-precondition','invalid-argument','unavailable','internal','not-found','resource-exhausted','functions/unavailable']);
+   const known=Object.hasOwn(knownMessages,msg)?knownMessages[msg]:'';
+   const fallback=phase==='permission'?'아이폰 알림을 허용했는지 확인해 주세요.':phase==='worker'?'알림에 필요한 파일을 실행하지 못했어요.':phase==='sdk'?'Firebase 알림 기능을 불러오지 못했어요.':phase==='fcm'?'이 기기를 Firebase 알림에 등록하지 못했어요.': '알림 서버 요청을 완료하지 못했어요.';
+   return (known||fallback)+' (진단: '+stages[phase]+(knownCodes.has(code)?' / '+code:'')+')';
   }
   async function restore(){
    if(restored||working||!local.desired)return;
    const c=paired();if(!c||c.room!==local.room||c.me!==local.uid||!validDevice(local.deviceId)||support(env)!=='ok')return;
-   restored=true;working=true;notify('checking','기기 알림 연결 확인 중…');
+   phase='status';restored=true;working=true;notify('checking','기기 알림 연결 확인 중…');
    try{
     if(permission()!=='granted'){await limited(call({action:'disable',deviceId:local.deviceId}));save({...local,desired:false});notify('off','기기에서 알림을 허용하지 않았어요.');return;}
     const s=await limited(call({action:'status',deviceId:local.deviceId}));
@@ -1512,7 +1537,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   }
   async function disable(){
    if(working)return;const c=paired();if(!c||!validDevice(local.deviceId)){notify('off','등록된 기기가 없어요.');return;}
-   working=true;restored=true;++attempt;notify('checking','알림 끄는 중…');
+   phase='disable';working=true;restored=true;++attempt;notify('checking','알림 끄는 중…');
    try{
     // Server confirmation comes first. A failed server disable must not be shown as success.
     await limited(call({action:'disable',deviceId:local.deviceId}));save({...local,desired:false});updateStop?.();updateStop=null;
@@ -1522,7 +1547,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   }
   async function test(){
    if(working||!summary().enabled)return;
-   working=true;notify('on','테스트 알림 요청 중…');
+   phase='test';working=true;notify('on','테스트 알림 요청 중…');
    try{const r=await limited(call({action:'test',deviceId:local.deviceId}));if(!r?.sent)throw Error('알림 발송을 확인하지 못했어요.');notify('on','서버에서 시험 알림을 발송했어요. 아이폰 알림센터를 확인해 주세요.');}
    catch(e){notify('on',human(e));}finally{working=false;onChange(summary());}
   }
@@ -1754,7 +1779,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.5.2 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 푸시 알림은 홈 화면 앱에서 알림을 허용하고 Cloudflare 알림 서버 연결을 완료하면 사용할 수 있어요. 알림센터에는 메시지 내용과 상대방 이름이 표시되지 않아요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.5.3 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 푸시 알림은 홈 화면 앱에서 알림을 허용하고 Cloudflare 알림 서버 연결을 완료하면 사용할 수 있어요. 알림센터에는 메시지 내용과 상대방 이름이 표시되지 않아요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
