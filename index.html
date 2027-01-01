@@ -357,6 +357,78 @@ html{scroll-padding-top:126px}
 .dg-invite-ready{padding:15px 16px;margin:12px 0;background:#e8ede3;border:1px solid #d7e0d2;border-radius:16px;color:#2d4939}
 .dg-invite-ready p{margin:5px 0 0}
 .dg-status .link-btn{font-size:inherit;min-height:36px;display:inline-flex;align-items:center;padding:0 8px}
+
+/* 0.4.2 — message screen fills only the visible viewport, including mobile keyboards. */
+html.dg-chat-active{height:100%;overflow:hidden;overscroll-behavior:none;scroll-padding-top:0}
+html.dg-chat-active body{height:100%;min-height:0;overflow:hidden;overscroll-behavior:none}
+html.dg-chat-active #shell{position:fixed;top:var(--dg-vv-top,0px);left:0;right:0;bottom:auto;width:100%;max-width:760px;height:var(--dg-vv-height,100vh);min-height:0;margin:0 auto;display:flex;flex-direction:column;overflow:hidden}
+@supports(height:100dvh){html.dg-chat-active #shell{height:var(--dg-vv-height,100dvh)}}
+html.dg-chat-active #shell>.top{position:relative;top:auto;flex:0 0 auto;gap:4px;padding:calc(6px + env(safe-area-inset-top,0px)) 12px 5px;background:var(--paper)}
+html.dg-chat-active #shell>.top .top-row{min-height:33px}
+html.dg-chat-active #shell>.top .brand{font-size:20px}
+html.dg-chat-active #shell>.top .brand-symbol{width:28px;height:28px}
+html.dg-chat-active #shell>.top .top-info{min-height:32px;padding-block:3px}
+html.dg-chat-active #shell>.top .nav button{min-height:37px;padding-block:5px}
+html.dg-chat-active #app{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;overflow:hidden;padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px));width:100%}
+.dg-chat-layout{display:flex;flex:1 1 0;flex-direction:column;min-height:0;min-width:0;gap:5px;overflow:hidden}
+.dg-chat-layout .dg-status{flex:0 0 auto;font-size:11px;line-height:1.35;min-height:0;max-height:44px;margin:0;padding:2px 3px;overflow:auto}
+.dg-chat-layout .dg-status .link-btn{min-height:26px;padding-block:0}
+.dg-chat-layout .dg-room{flex:0 0 auto;border-radius:15px;box-shadow:none}
+.dg-chat-layout .dg-room-head{gap:8px;padding:8px 10px}
+.dg-chat-layout .dg-room-head .grow{min-width:0}
+.dg-chat-layout .dg-room-head h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dg-chat-layout .dg-room-head p{font-size:11px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dg-chat-layout .dg-avatar{flex:0 0 34px;width:34px;height:34px;border-radius:11px}
+.dg-chat-layout .dg-avatar .ui-icon{width:22px;height:22px}
+.dg-chat-layout .dg-room-head .link-btn{font-size:12px;flex:none;padding:4px 3px}
+.dg-chat-layout .dg-tabs{gap:4px;padding:3px 6px 6px}
+.dg-chat-layout .dg-tab{min-height:34px;font-size:12px;border-radius:9px;padding:4px}
+.dg-chat-layout #dg-pending{flex:0 0 auto;max-height:105px;overflow:auto}
+.dg-chat-layout #dg-pending:empty{display:none}
+.dg-chat-layout .dg-pending{margin:0;padding:7px 9px;gap:6px}
+.dg-feed-wrap{position:relative;min-width:0}
+.dg-chat-layout .dg-feed-wrap{display:flex;flex:1 1 0;min-height:0;overflow:hidden}
+.dg-chat-layout .dg-feed{flex:1 1 0;width:100%;height:auto;min-height:0;margin:0;border-radius:15px;padding:12px 10px;gap:5px;overflow:auto;overscroll-behavior:contain;overflow-anchor:none;-webkit-overflow-scrolling:touch}
+.dg-chat-layout .dg-feed>*{flex-shrink:0}
+.dg-chat-layout .dg-feed .dg-message{gap:3px;max-width:min(86%,440px)}
+.dg-chat-layout .dg-cluster-start{margin-top:6px}
+.dg-chat-layout .dg-cluster-next{margin-top:0}
+.dg-chat-layout .dg-bubble{padding:8px 11px;border-radius:5px 14px 14px 14px}
+.dg-chat-layout .mine .dg-bubble{border-radius:14px 5px 14px 14px;background:#dce9d7}
+.dg-chat-layout .dg-message-text{font-size:15px;line-height:1.45}
+.dg-chat-layout .dg-sender,.dg-chat-layout .dg-time{font-size:10.5px;line-height:1.35}
+.dg-day{align-self:center;font-size:11px;color:#566b5c;background:#e3e9db;border-radius:999px;padding:4px 12px;margin:6px 0 4px}
+.dg-outgoing{opacity:.8}.dg-outgoing.failed{opacity:1}.dg-outgoing.failed .dg-time{color:#9a4131}
+.dg-outgoing-actions{display:flex;gap:6px;align-items:center}.dg-outgoing-actions .dg-tool{min-height:34px;padding-inline:10px}
+.dg-latest{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);z-index:2;padding:8px 14px;min-height:36px;max-width:90%;background:#fffdf8;color:var(--green);border:1px solid #cfdbcc;border-radius:999px;box-shadow:0 4px 12px #203d251e;font-size:12px;font-weight:750;white-space:nowrap}
+.dg-latest[hidden],.dg-compose-tools[hidden]{display:none!important}
+.dg-chat-layout .dg-compose{flex:0 0 auto;padding:7px;background:#fffdf8;border-radius:16px;min-width:0;max-height:65%;overflow:auto}
+.dg-chat-layout .dg-compose-tools{margin:0 0 6px;gap:4px}
+.dg-chat-layout .dg-tool{min-height:38px;font-size:12px}
+.dg-chat-layout .dg-type-row{align-items:flex-end;gap:6px}
+.dg-chat-layout .dg-extra{flex:0 0 42px;width:42px;min-height:44px;display:grid;place-items:center;background:#e9eee3;color:#33523e;border-radius:14px;font-size:26px;line-height:1;font-weight:600}
+.dg-chat-layout .dg-type-row textarea{flex:1 1 0;width:0;height:46px;min-height:46px;max-height:112px;font-size:16px;line-height:22px;border-radius:13px;resize:none;padding:11px 10px;overflow:auto;overscroll-behavior:contain;scroll-margin:0}
+.dg-chat-layout .dg-type-row textarea:focus{outline:1px solid #829e83;outline-offset:0;border-color:#829e83}
+.dg-chat-layout .dg-type-row #dg-send{flex:0 0 65px;width:65px;min-height:46px;padding:5px;font-size:13px;border-radius:13px}
+.dg-compose-mode{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 6px;font-size:12px;min-width:0}
+.dg-compose-mode .input{padding:6px 8px;min-height:39px;flex:1 1 145px;width:100%;border-radius:9px}
+.dg-compose-mode .dg-question{flex:1 1 130px;margin:0;padding:7px}
+.dg-compose-mode .link-btn{font-size:11px;padding:4px 2px}
+html.dg-chat-active #toast{top:calc(var(--dg-vv-top,0px) + 8px);bottom:auto;max-width:calc(100vw - 32px)}
+html.dg-chat-compact #shell>.top .top-row{display:none}
+html.dg-chat-compact #app{padding:3px 7px 4px}
+html.dg-chat-compact .dg-chat-layout{gap:4px}
+html.dg-chat-compact .dg-chat-layout .dg-room-head{padding:5px 8px}
+html.dg-chat-compact .dg-chat-layout .dg-tabs{padding:2px 5px 4px}
+html.dg-chat-compact .dg-chat-layout .dg-tab{min-height:31px}
+html.dg-chat-compact .dg-chat-layout .dg-type-row textarea{max-height:78px}
+html.dg-chat-tight #shell>.top{display:none}
+html.dg-chat-tight .dg-chat-layout .dg-feed{padding:8px}
+html.dg-chat-tight .dg-chat-layout .dg-compose{padding:5px}
+html.dg-chat-tiny .dg-chat-layout .dg-tabs{display:none}
+html.dg-chat-tiny .dg-chat-layout .dg-room-head p{display:none}
+.dg-chat-home{display:none}
+html.dg-chat-tight .dg-chat-layout .dg-chat-home{display:grid;place-items:center;flex:0 0 32px;min-height:34px;background:transparent;color:#34513e;font-size:27px;line-height:1;border-radius:10px}
 </style>
 </head>
 <body>
@@ -1027,7 +1099,8 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   const imageOK=v=>typeof v==='string'&&v.length<=300000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
   function create({root:app,go,toast,getRun,clock,storage,fetcher,base,confirm,showModal,closeModal,defaultConfig}){
     const api=CoupleAPI.create({storage,fetcher,defaultConfig});
-    let active=false,snap=null,screen='',tab='chat',timer=0,loading=false,busy=false,rev=0,delay=60000,error='',invite=null,code='',watchStop=null,eventTimer=0,connected=null,dirty=false,albumLoading=false,pendingCourse=null,pendingParts=[],pendingGroup=null,pendingTotal=0,pendingIndex=0,editing=null,old=[],hasOlder=false,album=null,images=new Map(),retry=null,composer='text',draft='',joinError='',guestName='';
+    let active=false,snap=null,screen='',tab='chat',timer=0,loading=false,busy=false,rev=0,delay=60000,error='',invite=null,code='',watchStop=null,eventTimer=0,connected=null,dirty=false,albumLoading=false,pendingCourse=null,pendingParts=[],pendingGroup=null,pendingTotal=0,pendingIndex=0,editing=null,old=[],hasOlder=false,album=null,images=new Map(),retry=null,composer='text',draft='',joinError='',guestName='',draftVersion=0,followLatest=true,chatFixed=false,sendingMessage=false,lastSentAt=0,toolsOpen=false,outbox=null;
+    const acknowledged=new Map();
     const written=new WeakMap();
     const pendingKey='dugeungil.pending-couple-invite';
     try{const saved=globalThis.sessionStorage?.getItem(pendingKey);if(saved)invite=CoupleAPI.parseInvite(saved,api.config);}catch{}
@@ -1049,9 +1122,9 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       if(!code)return '<p class="small">사용할 수 있는 링크가 없거나 만료됐어요. 기존 방은 유지하고 새 초대 링크를 만들 수 있어요.</p>'+button('초대 링크 만들기','new-invite','primary wide');
       return '<div class="dg-invite-ready"><b>초대 링크 준비 완료</b><p class="small">'+(snap.room.invite_expires?'유효 기한: '+E(dateText(snap.room.invite_expires)):'24시간 이내에 수락해 주세요.')+'</p></div>'+button('초대 링크 보내기','copy','primary wide')+'<div class="actions">'+button('링크 복사','copy-only','secondary')+button('새 링크 만들기','new-invite','link-btn')+'</div>';
     }
-    function meta(){const me=member(snap.me),p=peer(),ann=snap.room?.anniversary;return `<div class="dg-avatar">${icon('talk')}</div><div class="grow"><h1>${E(me?.name||'나')} <span class="dg-amp">&amp;</span> ${E(p?.name||'상대')}</h1><p>${ann?'우리의 기념일 '+E(ann):'둘만의 공간'}</p></div>${button('관리','manage','link-btn')}`;}
-    function message(m){
-      const mine=m.sender===snap.me,name=member(m.sender)?.name||'상대',when=E(dateText(m.created_at)),read=mine&&Number(peer()?.read)>=Number(m.created_at_ms),body=E(m.body);
+    function meta(){const me=member(snap.me),p=peer(),ann=snap.room?.anniversary;return `<button type="button" class="dg-chat-home" data-act="home" aria-label="두근길 홈으로">‹</button><div class="dg-avatar">${icon('talk')}</div><div class="grow"><h1>${E(me?.name||'나')} <span class="dg-amp">&amp;</span> ${E(p?.name||'상대')}</h1><p>${ann?'우리의 기념일 '+E(ann):'둘만의 공간'}</p></div>${button('관리','manage','link-btn')}`;}
+    function message(m,group={}){
+      const mine=m.sender===snap.me,name=member(m.sender)?.name||'상대',when=E(group.chat?chatTime(m.created_at_ms):dateText(m.created_at)),read=mine&&Number(peer()?.read)>=Number(m.created_at_ms),body=E(m.body);
       let content='';
       if(m.kind==='letter'){content=`<div class="dg-letter-title">${icon('lock')} <b>비밀 편지</b></div><small>${E(dateText(m.reveal_at))} 공개</small>${m.locked?'<p class="dg-locked">아직 열 수 없는 편지예요.</p>':`<p class="dg-message-text">${body}</p>`}`;}
       else if(m.kind==='photo'){content=`<div class="dg-photo" data-photo="${E(m.id)}">${photoMarkup(m.id)}</div>${body?`<p class="dg-message-text">${body}</p>`:''}`;}
@@ -1061,7 +1134,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       }
       else if(m.kind==='question'){content=`<div class="dg-letter-title"><b>오늘의 질문</b></div><small>${E(m.payload?.prompt)}</small><p class="dg-message-text">${body}</p>`;}
       else content=`<p class="dg-message-text">${body}</p>`;
-      return `<article class="dg-message ${mine?'mine':'theirs'}"><span class="dg-sender">${E(name)}</span><div class="dg-bubble ${m.kind==='course'?'dg-course-bubble':''}">${content}</div><small class="dg-time">${when}${read&&m.kind!=='letter'?' · 읽음':''}</small></article>`;
+      return `<article data-message-id="${E(m.id)}" class="dg-message ${mine?'mine':'theirs'}${group.chat?(group.start?' dg-cluster-start':' dg-cluster-next'): ''}">${group.chat&&(mine||!group.start)?'':`<span class="dg-sender">${E(name)}</span>`}<div class="dg-bubble ${m.kind==='course'?'dg-course-bubble':''}">${content}</div>${group.chat&&!group.end?'':`<small class="dg-time">${when}${read&&m.kind!=='letter'?' · 읽음':''}</small>`}</article>`;
     }
     function photoMarkup(id){const src=images.get(String(id));return imageOK(src)?`<img src="${E(src)}" alt="공유한 사진" loading="lazy">`:`<button type="button" class="dg-picture-load" data-act="couple-photo-load" data-id="${E(id)}">${icon('photo')}<span>사진 보기</span></button>`;}
     function messages(){const merged=new Map();for(const m of [...old,...(snap?.messages||[])])merged.set(String(m.id),m);return [...merged.values()].sort(CoupleAPI.sort);}
@@ -1077,18 +1150,51 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       const rows=Array.from({length:5},(_,i)=>m.payload.stops[i]||{name:'',address:'',time:''});
       showModal('코스 수정 제안','<p>장소를 바꾸거나 빈 칸에 추가하고, 삭제할 곳은 이름과 주소를 지워 주세요. 시간순으로 정리됩니다. 한 카드 최대 5곳이에요.</p><form id="couple-course-edit-form">'+rows.map((r,i)=>'<details class="dg-edit-stop" '+(i<m.payload.stops.length?'open':'')+'><summary>'+ (i+1)+'번째 장소 · '+E(r.name||'새 장소 추가')+'</summary><label class="label" for="edit-name-'+i+'">장소</label><input class="input" id="edit-name-'+i+'" name="name'+i+'" maxlength="100" value="'+E(r.name)+'"><label class="label" for="edit-address-'+i+'">주소</label><input class="input" id="edit-address-'+i+'" name="address'+i+'" maxlength="150" value="'+E(r.address)+'"><div class="edit-times"><label>시작<input class="input" type="time" name="start'+i+'" value="'+E(r.time.slice(0,5))+'"></label><label>종료<input class="input" type="time" name="end'+i+'" value="'+E(r.time.slice(-5))+'"></label></div></details>').join('')+'<label class="label" for="edit-cost">이 카드의 예상 비용 (원)</label><input class="input" id="edit-cost" name="cost" type="number" min="0" max="1000000" inputmode="numeric" value="'+Number(m.payload.cost||0)+'" required><p class="small">수정 후 실제 영업시간, 이동 가능 여부, 비용은 직접 확인하세요. 이전 카드는 남고 두 사람의 동의를 새로 받습니다.</p><div class="actions"><button type="button" class="quiet" data-act="modal-close">취소</button><button class="primary" type="submit">수정안 보내기</button></div></form>');
     }
-    function feed(){const msgs=messages();renderedGroups=CoupleAPI.planGroups(msgs,snap.members);return `${hasOlder||(!old.length&&snap.hasOlder)?button('이전 대화 더 보기','older','link-btn wide'):''}${msgs.length?msgs.map(message).join(''):'<div class="dg-empty"><b>우리의 첫 대화를 시작해요.</b><p>오늘의 마음을 짧게 전해 보세요.</p></div>'}`;}
-    function compose(){let label='메시지',extra='';if(composer==='letter'){label='비밀 편지';extra=`<div class="field"><label class="label" for="dg-reveal">공개할 날짜와 시간</label><input class="input" type="datetime-local" id="dg-reveal" name="reveal" required></div>`;}if(composer==='question'){label='답변';extra=`<p class="dg-question">${E(CoupleAPI.dailyQuestion())}</p>`;}return `<div class="dg-compose-tools">${button('대화','compose','dg-tool',`data-value="text" aria-pressed="${composer==='text'}"`)}${button('비밀 편지','compose','dg-tool',`data-value="letter" aria-pressed="${composer==='letter'}"`)}${button('오늘 질문','compose','dg-tool',`data-value="question" aria-pressed="${composer==='question'}"`)}${button('사진','pick-photo','dg-tool')}<input id="dg-photo-file" type="file" accept="image/*" hidden></div><form id="couple-message-form">${extra}<label class="sr-only" for="dg-message">${label}</label><div class="dg-type-row"><textarea id="dg-message" name="body" class="textarea" rows="2" maxlength="2000" required placeholder="${label}를 적어 주세요…">${E(draft)}</textarea><button class="primary" type="submit">보내기</button></div></form>`;}
+    const dayKey=t=>new Date(t).toDateString();
+    const chatDay=t=>new Date(t).toLocaleDateString('ko-KR',{year:'numeric',month:'long',day:'numeric',weekday:'short'});
+    const chatTime=t=>new Date(t).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'});
+    function grouped(a,b){return !!a&&!!b&&a.sender===b.sender&&a.kind==='text'&&b.kind==='text'&&Math.floor(a.created_at_ms/60000)===Math.floor(b.created_at_ms/60000);}
+    function outgoingMarkup(msgs){return [...acknowledged.values(),...(outbox?[outbox]:[])].filter(o=>o.room===snap?.room?.id&&!msgs.some(m=>m.id===o.id)).map(o=>`<article data-message-id="${E(o.id)}" class="dg-message mine dg-outgoing${o.failed?' failed':''}"><div class="dg-bubble"><p class="dg-message-text">${E(o.body)}</p></div><small class="dg-time">${o.failed?'전송 확인 실패':o.acknowledged?'전송됨':'보내는 중…'}</small>${o.failed?`<div class="dg-outgoing-actions">${button('다시 보내기','retry-message','dg-tool')}${button('전송 취소','cancel-message','link-btn')}</div>`:''}</article>`).join('');}
+    function feed(){const msgs=messages();renderedGroups=CoupleAPI.planGroups(msgs,snap.members);return `${hasOlder||(!old.length&&snap.hasOlder)?button('이전 대화 더 보기','older','link-btn wide'):''}${msgs.length?msgs.map((m,i)=>`${i===0||dayKey(msgs[i-1].created_at_ms)!==dayKey(m.created_at_ms)?`<div class="dg-day">${E(chatDay(m.created_at_ms))}</div>`:''}${message(m,{chat:true,start:!grouped(msgs[i-1],m),end:!grouped(m,msgs[i+1])})}`).join(''):outbox||acknowledged.size?'':'<div class="dg-empty"><b>우리의 첫 대화를 시작해요.</b><p>오늘의 마음을 짧게 전해 보세요.</p></div>'}${outgoingMarkup(msgs)}`;}
+    function compose(){let label='메시지',extra='';if(composer==='letter'){label='비밀 편지';extra=`<div class="dg-compose-mode"><b>비밀 편지</b><label for="dg-reveal">공개할 시간</label><input class="input" type="datetime-local" id="dg-reveal" name="reveal" required>${button('일반 대화','compose','link-btn','data-value="text"')}</div>`;}if(composer==='question'){label='답변';extra=`<div class="dg-compose-mode"><p class="dg-question">${E(CoupleAPI.dailyQuestion())}</p>${button('일반 대화','compose','link-btn','data-value="text"')}</div>`;}return `<div class="dg-compose-tools" id="dg-tools" ${toolsOpen?'':'hidden'}>${button('대화','compose','dg-tool',`data-value="text" aria-pressed="${composer==='text'}"`)}${button('비밀 편지','compose','dg-tool',`data-value="letter" aria-pressed="${composer==='letter'}"`)}${button('오늘 질문','compose','dg-tool',`data-value="question" aria-pressed="${composer==='question'}"`)}${button('사진','pick-photo','dg-tool')}<input id="dg-photo-file" type="file" accept="image/*" hidden></div><form id="couple-message-form">${extra}<label class="sr-only" for="dg-message">${label}</label><div class="dg-type-row"><button id="dg-extra" type="button" class="dg-extra" data-act="couple-tools" aria-label="추가 기능" aria-controls="dg-tools" aria-expanded="${toolsOpen}">${toolsOpen?'−':'+'}</button><textarea id="dg-message" name="body" class="textarea" rows="1" maxlength="2000" required placeholder="${label} 입력">${E(draft)}</textarea><button id="dg-send" class="primary" type="submit">보내기</button></div></form>`;}
+    function setTools(on){toolsOpen=on;const panel=q('#dg-tools'),b=q('#dg-extra');if(panel)panel.hidden=!on;if(b){b.textContent=on?'−':'+';b.setAttribute?.('aria-expanded',String(on));}if(followLatest)bottom();}
     function items(){return (snap.items||[]).length?(snap.items||[]).map(i=>`<div class="dg-item"><button type="button" class="dg-check ${i.done?'done':''}" data-act="couple-toggle" data-id="${E(i.id)}" data-value="${!i.done}" aria-label="${i.done?'완료 취소':'완료'}">${i.done?'✓':'○'}</button><div class="grow"><b class="${i.done?'dg-cross':''}">${E(i.title)}</b><small>${{task:'할 일',event:'약속',place:'가고 싶은 곳'}[i.kind]||'함께'}${i.due_date?' · '+E(i.due_date):''}</small></div>${button('삭제','delete-item','link-btn',`data-id="${E(i.id)}"`)}</div>`).join(''):'<div class="dg-empty"><b>하나씩 함께 채워요.</b><p>다음 약속이나 가보고 싶은 장소를 저장할 수 있어요.</p></div>';}
     function shared(){return `<section class="card dg-form"><h2>우리의 공유 코스</h2><div id="dg-plans">${plans()}</div><p class="small">불러온 대화 기준 · 최신 수정안에 둘 다 동의하면 확정이에요. 예전 카드는 대화에서 더 불러올 수 있어요.</p>${hasOlder||(!old.length&&snap.hasOlder)?button('이전 코스 더 불러오기','older','link-btn'):''}</section><section class="card dg-form"><h2>우리의 기념일</h2><form id="couple-anniversary-form"><label class="sr-only" for="dg-anniversary">기념일</label><input class="input" type="date" id="dg-anniversary" name="date" min="1900-01-01" max="2100-12-31" value="${E(snap.room.anniversary||'')}"><button class="secondary wide" type="submit">기념일 저장</button></form></section><section class="card dg-form"><h2>함께할 일</h2><div id="dg-items">${items()}</div><form id="couple-item-form"><label class="label" for="dg-kind">종류</label><select class="select" id="dg-kind" name="kind"><option value="task">할 일</option><option value="event">만나는 약속</option><option value="place">가고 싶은 곳</option></select><label class="label" for="dg-item-title">내용</label><input class="input" id="dg-item-title" name="title" required maxlength="120" placeholder="함께하고 싶은 일"><label class="label" for="dg-item-date">날짜 (약속은 필수)</label><input class="input" type="date" name="date" id="dg-item-date" min="1900-01-01" max="2100-12-31"><button class="primary wide" type="submit">함께 목록에 추가</button></form></section>`;}
     function albumMarkup(){return album===null?'<p class="small">앨범을 불러오고 있어요…</p>':album.length?`<div class="dg-album-grid">${album.map(m=>`<figure><div class="dg-photo" data-photo="${E(m.id)}">${photoMarkup(m.id)}</div><figcaption>${E(dateText(m.created_at))}</figcaption></figure>`).join('')}</div>`:'<div class="dg-empty"><b>둘만의 추억을 모아요.</b><p>대화에서 보낸 사진이 여기에 모입니다.</p></div>';}
-    function paired(){return `<section class="dg-room"><div class="dg-room-head" id="dg-room-head">${meta()}</div><div class="dg-tabs" role="group" aria-label="커플방 메뉴">${[['chat','대화'],['shared','함께'],['album','앨범']].map(([t,n])=>button(n,'tab','dg-tab',`data-value="${t}" aria-pressed="${tab===t}"`)).join('')}</div></section><div id="dg-pending">${pending()}</div>${tab==='chat'?`<div class="dg-feed" id="dg-feed" role="log" aria-live="off" tabindex="0">${feed()}</div><section class="dg-compose" id="dg-compose">${compose()}</section>`:tab==='shared'?shared():`<section class="card dg-form"><div class="section-head"><h2>우리의 사진</h2>${button('갱신','album-refresh','link-btn')}</div><div id="dg-album">${albumMarkup()}</div></section>`}`;}
-    function render(){screen=stage();return `<div class="dg-view"><div class="dg-status" id="dg-status" role="status">${status()}</div>${screen==='setup'?setup():screen==='loading'?`<section class="card dg-empty"><h2>우리 방을 확인해요</h2><p>기존 연결을 불러오고 있습니다.</p>${button('다시 확인','refresh','secondary')}${privacy()}</section>`:screen==='lobby'?lobby():screen==='waiting'?waiting():paired()}</div>`;}
+    function paired(){return `<section class="dg-room"><div class="dg-room-head" id="dg-room-head">${meta()}</div><div class="dg-tabs" role="group" aria-label="커플방 메뉴">${[['chat','대화'],['shared','함께'],['album','앨범']].map(([t,n])=>button(n,'tab','dg-tab',`data-value="${t}" aria-pressed="${tab===t}"`)).join('')}</div></section><div id="dg-pending">${pending()}</div>${tab==='chat'?`<div class="dg-feed-wrap"><div class="dg-feed" id="dg-feed" role="log" aria-live="off" tabindex="0">${feed()}</div><button type="button" id="dg-latest" class="dg-latest" data-act="couple-latest" hidden>최근 대화 ↓</button></div><section class="dg-compose" id="dg-compose">${compose()}</section>`:tab==='shared'?shared():`<section class="card dg-form"><div class="section-head"><h2>우리의 사진</h2>${button('갱신','album-refresh','link-btn')}</div><div id="dg-album">${albumMarkup()}</div></section>`}`;}
+    function render(){screen=stage();return `<div class="dg-view${screen==='paired'&&tab==='chat'?' dg-chat-layout':''}"><div class="dg-status" id="dg-status" role="status">${status()}</div>${screen==='setup'?setup():screen==='loading'?`<section class="card dg-empty"><h2>우리 방을 확인해요</h2><p>기존 연결을 불러오고 있습니다.</p>${button('다시 확인','refresh','secondary')}${privacy()}</section>`:screen==='lobby'?lobby():screen==='waiting'?waiting():paired()}</div>`;}
     function replace(sel,markup){const el=q(sel);if(el&&written.get(el)!==markup){el.innerHTML=markup;written.set(el,markup);}}
-    function redraw(){if(!active)return;app.innerHTML=render();if(tab==='chat'&&q('#dg-feed')){const el=q('#dg-feed');el.scrollTop=el.scrollHeight;}if(stage()==='paired'&&tab==='album'&&album===null&&!busy)loadAlbum();}
+    const feedBound=new WeakSet();
+    const vv=()=>globalThis.visualViewport||globalThis.window?.visualViewport;
+    const docRoot=()=>document.documentElement;
+    function nearBottom(el){return !el||el.scrollHeight-el.scrollTop-el.clientHeight<72;}
+    function updateLatest(){const b=q('#dg-latest');if(b)b.hidden=followLatest;}
+    function bottom(){const el=q('#dg-feed');followLatest=true;if(el)el.scrollTop=el.scrollHeight;updateLatest();}
+    function bindFeed(){const el=q('#dg-feed');if(!el||feedBound.has(el))return;feedBound.add(el);el.addEventListener?.('scroll',()=>{if(q('#dg-feed')!==el)return;const was=followLatest;followLatest=nearBottom(el);updateLatest();if(!was&&followLatest&&!busy&&!loading&&active)refresh();},{passive:true});}
+    function fitComposer(){const field=q('#dg-message');if(!field?.style)return;const limit=docRoot()?.classList?.contains?.('dg-chat-compact')?78:112;field.style.height='auto';field.style.height=Math.max(46,Math.min(limit,field.scrollHeight+2))+'px';if(followLatest)bottom();}
+    function viewportLayout(){
+      if(!chatFixed)return;const html=docRoot();if(!html?.style)return;
+      // Mobile Safari may pan the layout viewport instead of resizing it for its keyboard.
+      const visual=vv(),height=Number(visual?.height||globalThis.window?.innerHeight||0),top=Math.max(0,Number(visual?.offsetTop||0));
+      if(height>0&&Number.isFinite(height)){html.style.setProperty('--dg-vv-height',Math.floor(height)+'px');html.style.setProperty('--dg-vv-top',Math.round(top)+'px');html.classList.toggle('dg-chat-compact',height<530);html.classList.toggle('dg-chat-tight',height<390);html.classList.toggle('dg-chat-tiny',height<270);}
+      fitComposer();if(followLatest)bottom();
+    }
+    function syncLayout(){
+      const pin=active&&stage()==='paired'&&tab==='chat',html=docRoot();
+      if(pin!==chatFixed){chatFixed=pin;if(pin){html?.classList?.add('dg-chat-active');followLatest=true;viewportLayout();}else if(html){for(const cl of ['dg-chat-active','dg-chat-compact','dg-chat-tight','dg-chat-tiny'])html.classList.remove(cl);html.style.removeProperty('--dg-vv-height');html.style.removeProperty('--dg-vv-top');}}
+      if(pin){bindFeed();viewportLayout();}
+    }
+    function composerState(){const b=q('#dg-send');if(b){b.disabled=busy||!!outbox?.failed;b.textContent=sendingMessage?'전송 중':'보내기';}}
+    function redraw(){if(!active)return;app.innerHTML=render();syncLayout();if(tab==='chat'&&q('#dg-feed'))bottom();composerState();if(stage()==='paired'&&tab==='album'&&album===null&&!busy)loadAlbum();}
+    function anchor(el){if(!el.querySelectorAll||!el.getBoundingClientRect)return null;const top=el.getBoundingClientRect().top;for(const m of el.querySelectorAll('[data-message-id]')){const r=m.getBoundingClientRect();if(r.bottom>top)return {id:m.dataset.messageId,offset:r.top-top};}return null;}
+    function updateFeed(el,markup,forceBottom){
+      if(written.get(el)===markup){if(forceBottom)bottom();return;}
+      const stick=forceBottom||followLatest||nearBottom(el),before=el.scrollTop,mark=stick?null:anchor(el);el.innerHTML=markup;written.set(el,markup);
+      if(stick)bottom();else{const found=mark&&Array.from(el.querySelectorAll?.('[data-message-id]')||[]).find(m=>m.dataset.messageId===mark.id);el.scrollTop=found?el.scrollTop+found.getBoundingClientRect().top-el.getBoundingClientRect().top-mark.offset:before;followLatest=nearBottom(el);updateLatest();}
+    }
     function paint(forceBottom=false){if(!active)return;if(screen!==stage()){redraw();return;}replace('#dg-status',status());if(screen==='waiting'){replace('#dg-invite',invitePanel());return;}if(screen!=='paired')return;
-      replace('#dg-room-head',meta());replace('#dg-pending',pending());const el=q('#dg-feed');if(el){const before=el.scrollHeight-el.scrollTop-el.clientHeight;const markup=feed();if(written.get(el)!==markup){const scroll=el.scrollTop,height=el.scrollHeight;el.innerHTML=markup;written.set(el,markup);if(forceBottom||before<100)el.scrollTop=el.scrollHeight;else if(old.length)el.scrollTop=Math.max(0,scroll+el.scrollHeight-height);}}
-      replace('#dg-items',items());replace('#dg-plans',plans());if(tab==='album')replace('#dg-album',albumMarkup());
+      replace('#dg-room-head',meta());replace('#dg-pending',pending());const el=q('#dg-feed');if(el){bindFeed();updateFeed(el,feed(),forceBottom);}
+      replace('#dg-items',items());replace('#dg-plans',plans());if(tab==='album')replace('#dg-album',albumMarkup());composerState();
     }
     function schedule(){clearTimeout(timer);if(!active||!api.signedIn||document.hidden)return;const due=messages().filter(m=>m.locked).map(m=>Date.parse(m.reveal_at)-Date.now()).filter(Number.isFinite);const next=due.length?Math.max(1000,Math.min(...due)+500):60000;timer=setTimeout(()=>refresh(),dirty?200:Math.min(delay,next,stage()==='waiting'?4000:60000));}
     function stopWatch(){clearTimeout(timer);clearTimeout(eventTimer);if(watchStop)watchStop();watchStop=null;connected=null;dirty=false;}
@@ -1097,10 +1203,10 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     }
     function apply(next){
       const previous=snap?.room?.id,sameRoom=!!previous&&previous===next?.room?.id,partial=next.membershipOnly||next.detailError;
-      if(previous&&!sameRoom){old=[];images.clear();album=null;code='';tab='chat';hasOlder=false;draft='';retry=null;}
+      if(previous&&!sameRoom){old=[];images.clear();album=null;code='';tab='chat';hasOlder=false;draft='';retry=null;outbox=null;acknowledged.clear();toolsOpen=false;}
       if(sameRoom&&partial){const read=new Map(snap.members.map(m=>[m.id,m.read]));next={...next,messages:snap.messages,items:snap.items,hasOlder:snap.hasOlder,members:next.members.map(m=>({...m,read:read.get(m.id)||0}))};}
       else if(sameRoom&&snap?.messages?.length){const latest=new Set((next.messages||[]).map(m=>m.id)),saved=new Set(old.map(m=>m.id));old.push(...snap.messages.filter(m=>!latest.has(m.id)&&!saved.has(m.id)));}
-      snap=next;
+      snap=next;for(const m of next.messages)acknowledged.delete(m.id);if(outbox&&next.messages.some(m=>m.id===outbox.id))outbox=null;
       if(next.courseVotes){for(const m of old)m.votes=Object.entries(next.courseVotes[m.id]||{}).map(([user,choice])=>({user,choice}));}
       code=peer()?'':next.room?.invite_code||'';
       if(peer()&&invite?.room===next.room?.id&&next.room?.id){clearInvite();}
@@ -1121,19 +1227,28 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
         error='';delay=60000;if(tab==='album'&&priorPhotos!==next.messages.filter(m=>m.kind==='photo').map(m=>m.id).join())loadAlbum();
         for(const m of old.filter(x=>x.locked&&Date.parse(x.reveal_at)<=Date.now()).slice(0,3)){try{const found=await api.rpc('message',{p_id:m.id});if(version!==rev)return;if(found)old=old.map(x=>String(x.id)===String(m.id)?found:x);}catch{}}
         paint();
-        if(active&&tab==='chat'&&peer()&&!document.hidden){const latest=next.messages.at(-1);if(latest&&Number(member(next.me)?.read||0)<Number(latest.created_at_ms))await api.rpc('read',{p_id:latest.id}).catch(()=>{});}
+        if(active&&tab==='chat'&&peer()&&followLatest&&!document.hidden){const latest=next.messages.at(-1);if(latest&&Number(member(next.me)?.read||0)<Number(latest.created_at_ms))await api.rpc('read',{p_id:latest.id}).catch(()=>{});}
       }catch(e){if(version===rev){error=e.message;delay=Math.min(delay*2,60000);}}
       finally{if(version===rev){loading=false;paint();startWatch();schedule();}}
     }
-    async function action(fn,after){if(busy)return;busy=true;error='';++rev;loading=false;clearTimeout(timer);paint();try{await fn();if(after)after();await refresh(true);}catch(e){error=e.message;toast(error);paint();}finally{busy=false;paint();startWatch();schedule();}}
-    function setActive(on){if(active===on)return;active=on;if(!on){stopWatch();return;}if(api.signedIn){startWatch();refresh();}if(stage()==='paired'&&tab==='album'&&album===null)loadAlbum();}
+    async function action(fn,after,onError){if(busy)return;busy=true;error='';++rev;loading=false;clearTimeout(timer);paint();try{await fn();if(after)after();await refresh(true);}catch(e){error=e.message;if(onError)onError(e);else toast(error);paint();}finally{busy=false;paint();startWatch();schedule();}}
+    function setActive(on){if(active===on){if(on){syncLayout();composerState();}return;}active=on;syncLayout();if(!on){stopWatch();return;}if(api.signedIn){startWatch();refresh();}if(stage()==='paired'&&tab==='album'&&album===null)loadAlbum();}
     function receive(raw){invite=CoupleAPI.parseInvite(raw,api.config);joinError='';remember(raw);return true;}
     async function join(raw,name){guestName=name;joinError='';const x=CoupleAPI.parseInvite(raw,api.config);invite=x;remember(raw);try{api.configure(x.config);await api.auth();await api.rpc('join',{p_name:name,p_code:x.code,p_room:x.room});clearInvite();toast('상대와 연결되었어요.');}catch(e){joinError=e.message;await refresh(true);throw e;}}
     async function createRoom(name){await api.auth();const next=api.randomCode();await api.rpc('create',{p_name:name,p_code:next});code=next;toast('초대 링크를 만들었어요.');}
-    function send(kind,body,payload={},photo=null,reveal=null){
+    function send(kind,body,payload={},photo=null,reveal=null,clientId=null){
       const signature=JSON.stringify([kind,body,payload,photo,reveal]);
-      if(!retry||retry.sig!==signature)retry={sig:signature,id:api.newId()};
-      const id=retry.id;return api.rpc('send',{p_client:id,p_kind:kind,p_body:body,p_payload:payload,p_photo:photo,p_reveal:reveal}).then(result=>{if(retry?.id===id)retry=null;return result;});
+      if(!clientId&&(!retry||retry.sig!==signature))retry={sig:signature,id:api.newId()};
+      const id=clientId||retry.id;return Promise.resolve().then(async()=>{const wait=lastSentAt?Math.max(0,950-(Date.now()-lastSentAt)):0;if(wait)await new Promise(resolve=>setTimeout(resolve,wait));return api.rpc('send',{p_client:id,p_kind:kind,p_body:body,p_payload:payload,p_photo:photo,p_reveal:reveal});}).then(result=>{lastSentAt=Date.now();if(retry?.id===id)retry=null;return result;});
+    }
+    function transmitText(o){if(busy||!o||o.room!==snap?.room?.id)return;o.failed=false;sendingMessage=true;followLatest=true;
+      action(()=>send('text',o.body,{},null,null,o.id),()=>{if(outbox===o){outbox=null;acknowledged.set(o.id,{...o,acknowledged:true});}followLatest=true;bottom();},()=>{if(outbox===o){o.failed=true;}}).finally(()=>{sendingMessage=false;composerState();});
+    }
+    function submitText(body){
+      if(outbox){if(outbox.failed)toast('먼저 보내지 못한 메시지를 다시 보내거나 취소해 주세요.');return;}
+      try{outbox={id:api.newId(),room:snap.room.id,body,failed:false};}catch(e){toast(e.message);return;}
+      // Clear synchronously on the user's send gesture, preserving the exact submitted body in the outbox.
+      draft='';draftVersion++;const field=q('#dg-message');if(field){field.value='';field.defaultValue='';try{field.focus?.({preventScroll:true});}catch{}}setTools(false);fitComposer();transmitText(outbox);
     }
     async function loadAlbum(){if(albumLoading||!api.signedIn||!snap?.room)return;albumLoading=true;const room=snap.room.id;try{const result=await api.rpc('album');if(snap?.room?.id!==room)return;album=Array.isArray(result)?result:[];paint();}catch(e){error=e.message;paint();}finally{albumLoading=false;}}
     async function getPhoto(id){const room=snap?.room?.id;try{const value=await api.rpc('photo',{p_id:id});if(snap?.room?.id!==room)return;if(!imageOK(value))throw Error('사진 형식을 확인하지 못했어요.');if(images.size>=30)images.delete(images.keys().next().value);images.set(String(id),value);paint();}catch(e){toast(e.message);}}
@@ -1143,8 +1258,19 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
         case 'couple-setup-form':action(async()=>{if(!api.fixed)api.configure(v('config'));await createRoom(v('name'));});break;
         case 'couple-create-form':action(()=>createRoom(v('name')));break;
         case 'couple-invite-form':action(()=>join(v('link'),v('name')));break;
-        case 'couple-message-form':{const body=v('body');if(!body){toast('내용을 입력해 주세요.');break;}const kind=composer,reveal=kind==='letter'?new Date(v('reveal')):null;if(reveal&&(!Number.isFinite(reveal.getTime())||reveal.getTime()<Date.now()+60000||reveal.getTime()>Date.now()+365*86400000)){toast('지금부터 1분 이후, 365일 이내로 공개 시간을 골라 주세요.');break;}
-          action(()=>send(kind,body,kind==='question'?{prompt:CoupleAPI.dailyQuestion()}: {},null,reveal?reveal.toISOString():null),()=>{draft='';composer='text';replace('#dg-compose',compose());toast('보냈어요.');});break;}
+        case 'couple-message-form':{const raw=String(fd.get('body')||''),body=raw.trim();if(!body){toast('내용을 입력해 주세요.');break;}const kind=composer,reveal=kind==='letter'?new Date(v('reveal')):null;if(reveal&&(!Number.isFinite(reveal.getTime())||reveal.getTime()<Date.now()+60000||reveal.getTime()>Date.now()+365*86400000)){toast('지금부터 1분 이후, 365일 이내로 공개 시간을 골라 주세요.');break;}
+          if(kind==='text'){submitText(body);break;}
+          if(outbox){toast('보내지 못한 메시지를 먼저 확인해 주세요.');break;}
+          draft=raw;const submittedVersion=draftVersion;sendingMessage=true;
+          action(()=>send(kind,body,kind==='question'?{prompt:CoupleAPI.dailyQuestion()}: {},null,reveal?reveal.toISOString():null),()=>{
+            // Never rely on innerHTML equality to clear a live form control.
+            // Keep edits made during the network request, including IME input.
+            const field=q('#dg-message');if(draftVersion===submittedVersion&&composer===kind&&(!field||field.value===raw||field.value===undefined)){
+              draft='';draftVersion++;if(kind==='text'){if(field){field.value='';field.defaultValue='';}}else{composer='text';const box=q('#dg-compose');if(box){written.delete(box);replace('#dg-compose',compose());}}
+              fitComposer();
+            }
+            followLatest=true;bottom();
+          }).finally(()=>{sendingMessage=false;composerState();});break;}
         case 'couple-course-edit-form':{
           try{
             const e=editing;if(!e||e.room!==snap?.room?.id)throw Error('코스 카드를 다시 열어 주세요.');
@@ -1162,14 +1288,16 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       }return true;
     }
     function shareCourse(){try{const parts=CoupleAPI.coursePayloads(getRun(),clock);pendingGroup=api.randomCode();pendingTotal=parts.length;pendingIndex=0;pendingCourse=parts[0];pendingParts=parts.slice(1);tab='chat';go('couple');paint();}catch(e){toast(e.message);}}
-    function click(b){const act=b.dataset.act.slice(7),id=b.dataset.id,value=b.dataset.value;if(act==='share'){if(!busy)shareCourse();return;}if(busy&&!['tab','manage'].includes(act))return;
+    function click(b){const act=b.dataset.act.slice(7),id=b.dataset.id,value=b.dataset.value;if(act==='share'){if(!busy)shareCourse();return;}if(busy&&!['tab','manage','latest'].includes(act))return;
       switch(act){
-        case 'refresh':refresh(true);break;
+        case 'refresh':refresh(true);break;case 'latest':bottom();refresh();break;case 'tools':setTools(!toolsOpen);break;
+        case 'retry-message':if(outbox?.failed)transmitText(outbox);break;
+        case 'cancel-message':if(outbox?.failed)confirm('전송 확인을 그만할까요?','이미 서버에 전달된 메시지는 상대방에게 남을 수 있습니다. 지금 작성 중인 글은 지워지지 않아요.',()=>{outbox=null;error='';paint();},'그만 확인하기');break;
         case 'copy':case 'copy-only':{if(!snap?.room||!code)break;const link=linkFor({config:api.config,room:snap.room.id,code});(async()=>{try{if(act==='copy'&&navigator.share){await navigator.share({title:'두근길 커플방 초대',url:link});return;}}catch(e){if(e.name==='AbortError')return;}try{if(navigator.clipboard){await navigator.clipboard.writeText(link);toast('초대 링크를 복사했어요. 상대에게 보내 주세요.');return;}}catch{}showModal('초대 링크 복사','<p class="small">아래 링크를 길게 눌러 전체를 복사해 주세요.</p><textarea class="textarea" rows="4" readonly aria-label="초대 링크">'+E(link)+'</textarea><button type="button" class="primary wide" data-act="modal-close">닫기</button>');})();break;}
         case 'new-invite':action(async()=>{const next=api.randomCode();await api.rpc('invite',{p_code:next});code=next;});break;
         case 'tab':if(!['chat','shared','album'].includes(value))break;tab=value;if(tab==='album')album=null;redraw();if(tab==='chat')refresh();break;
-        case 'compose':if(!['text','letter','question'].includes(value))break;composer=value;replace('#dg-compose',compose());q('#dg-message')?.focus();break;
-        case 'pick-photo':q('#dg-photo-file')?.click();break;
+        case 'compose':if(!['text','letter','question'].includes(value))break;setTools(false);if(composer!==value){composer=value;const box=q('#dg-compose');if(box)written.delete(box);replace('#dg-compose',compose());fitComposer();}q('#dg-message')?.focus();break;
+        case 'pick-photo':q('#dg-photo-file')?.click();setTools(false);break;
         case 'photo-load':getPhoto(id);break;
         case 'album-refresh':loadAlbum();break;
         case 'edit-course':editCourse(id);break;
@@ -1179,12 +1307,16 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
         case 'toggle':action(()=>api.rpc('item_change',{p_id:id,p_done:value==='true'}));break;
         case 'delete-item':confirm('목록에서 삭제할까요?','두 사람의 목록에서 함께 삭제돼요.',()=>action(()=>api.rpc('item_change',{p_id:id,p_delete:true})),'삭제');break;
         case 'older':{const first=messages()[0];if(!first)break;action(async()=>{const result=await api.rpc('snapshot',{p_before:first.id,p_limit:50});old=[...result.messages,...old];hasOlder=!!result.hasOlder;});break;}
-        case 'manage':confirm('커플방을 삭제할까요?','두 사람의 대화, 비밀 편지, 사진, 공유 코스, 함께 목록과 기념일을 모두 서버에서 삭제합니다. 되돌릴 수 없어요. 기존 데이트 추억은 이 기기에 그대로 남습니다.',()=>action(()=>api.rpc('leave'),()=>{snap=null;old=[];images.clear();album=null;code='';tab='chat';draft='';retry=null;toast('커플방 삭제 요청이 완료됐어요.');}),'방 삭제');break;
+        case 'manage':confirm('커플방을 삭제할까요?','두 사람의 대화, 비밀 편지, 사진, 공유 코스, 함께 목록과 기념일을 모두 서버에서 삭제합니다. 되돌릴 수 없어요. 기존 데이트 추억은 이 기기에 그대로 남습니다.',()=>action(()=>api.rpc('leave'),()=>{snap=null;old=[];images.clear();album=null;code='';tab='chat';draft='';retry=null;outbox=null;acknowledged.clear();toolsOpen=false;toast('커플방 삭제 요청이 완료됐어요.');}),'방 삭제');break;
         case 'leave':confirm('초대 방을 삭제할까요?','현재 초대 링크도 무효가 됩니다.',()=>action(()=>api.rpc('leave'),()=>{snap=null;code='';}),'삭제');break;
       }
     }
-    function input(el){if(el?.id==='dg-message')draft=el.value.slice(0,2000);}
+    function input(el){if(el?.id==='dg-message'){draft=el.value.slice(0,2000);draftVersion++;fitComposer();}}
     function change(el){if(el?.id!=='dg-photo-file')return;const file=el.files?.[0];el.value='';if(!file||busy)return;confirm('사진을 상대와 공유할까요?','사진은 작은 JPEG로 변환되어 서버에 저장되며 상대방도 볼 수 있어요.',()=>action(async()=>{const img=await compress(file);await send('photo','',{},img);},()=>toast('사진을 보냈어요.')),'보내기');}
+    if(typeof document!=='undefined'){
+      const viewport=vv();viewport?.addEventListener?.('resize',viewportLayout);viewport?.addEventListener?.('scroll',viewportLayout);globalThis.window?.addEventListener?.('resize',viewportLayout);
+      document.addEventListener('pointerdown',e=>{if(chatFixed&&e.target?.closest?.('#dg-send')&&document.activeElement===q('#dg-message')&&e.cancelable)e.preventDefault();});
+    }
     if(typeof document!=='undefined')document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatch();else if(active){startWatch();refresh();}});
     return {render,setActive,receive,hasPendingInvite:()=>!!invite,submit,click,input,change};
   }
@@ -1368,7 +1500,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.1 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며 앱이 열려 있을 때 대화가 갱신됩니다. 시험판 푸시 알림은 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('알겠어요','modal-close','primary wide')}`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 싫어한다고 고른 활동은 제외합니다.</p><p>현재 버전은 0.4.2 무료 시험판이에요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 카카오 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며 앱이 열려 있을 때 대화가 갱신됩니다. 시험판 푸시 알림은 없어요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p>${btn('알겠어요','modal-close','primary wide')}`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
