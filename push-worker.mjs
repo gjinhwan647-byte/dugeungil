@@ -1,4 +1,4 @@
-// Dugeungil Cloudflare push 0.5.2. Paste into the Worker editor.
+// Dugeungil Cloudflare push 0.5.4. Paste into the Worker editor.
 const create=(()=>{
 'use strict';
 // All delivery decisions originate from server-confirmed membership and persisted messages.
@@ -113,7 +113,7 @@ const OAUTH='https://oauth2.googleapis.com/token';
 const LOOKUP='https://identitytoolkit.googleapis.com/v1/accounts:lookup';
 const FCM='https://fcm.googleapis.com/v1/projects/dugeungil/messages:send';
 const API_KEY="AIzaSyA9By-sxel1ts9mUEN5k38cYItHbltDJG4";
-const VERSION='0.5.2';
+const VERSION='0.5.4';
 const scopes=['firebase.database','userinfo.email','firebase.messaging'].map(x=>'https://www.googleapis.com/auth/'+x).join(' ');
 const uidOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(x);
 const midOK=x=>typeof x==='string'&&/^[-_A-Za-z0-9]{20}$/.test(x);
@@ -126,27 +126,38 @@ function from64(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,
 const encodeJson=x=>b64url(encoder.encode(JSON.stringify(x)));
 function claimsOf(token){try{const parts=token.split('.');if(parts.length!==3)return null;const h=JSON.parse(decoder.decode(from64(parts[0]))),c=JSON.parse(decoder.decode(from64(parts[1])));return h.alg==='RS256'?c:null;}catch{return null;}}
 function secret(env){try{const c=JSON.parse(env.DUGEUNGIL_FIREBASE_SERVICE_ACCOUNT||'{}');if(c.type!=='service_account'||c.project_id!==PROJECT||typeof c.client_email!=='string'||!c.client_email.endsWith('.gserviceaccount.com')||typeof c.private_key_id!=='string'||typeof c.private_key!=='string'||!c.private_key.startsWith('-----BEGIN PRIVATE KEY-----'))return null;return c;}catch{return null;}}
-function makeServices({env,fetcher=fetch,clock=Date.now,webcrypto=crypto,cache={}}){
+function makeServices({env,fetcher=(input,init)=>globalThis.fetch(input,init),clock=Date.now,webcrypto=crypto,cache={}}){
  const service=secret(env);if(!service)throw code('unavailable','알림 서버의 Firebase 연결 설정이 필요해요.');
  const cacheKey=service.client_email+':'+service.private_key_id;
+ const authError='알림 서버의 Firebase 인증을 확인해 주세요.',dbError='알림 서버의 Firebase 접근 권한을 확인해 주세요.',sendError='알림 발송을 완료하지 못했어요.';
+ // Older Workers compatibility dates reject redirect: "error" before sending a request.
+ // Manual mode plus explicit rejection is fail-closed on redirect on all supported dates.
+ async function noRedirect(url,init,message){
+  let r;try{r=await fetcher(url,{...init,redirect:'manual'});}catch{throw code('unavailable',message);}
+  if(r.redirected||r.status>=300&&r.status<400)throw code('unavailable',message);
+  return r;
+ }
+ async function jsonResponse(r,message){try{return await r.json();}catch{throw code('unavailable',message);}}
  async function access(){
   const t=Math.floor(clock()/1000);if(cache.key===cacheKey&&cache.token&&cache.exp>t+60)return cache.token;
   const unsigned=encodeJson({alg:'RS256',typ:'JWT',kid:service.private_key_id})+'.'+encodeJson({iss:service.client_email,scope:scopes,aud:OAUTH,iat:t,exp:t+3600});
-  const der=from64(service.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,''));
-  const key=await webcrypto.subtle.importKey('pkcs8',der,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
-  const sig=await webcrypto.subtle.sign('RSASSA-PKCS1-v1_5',key,encoder.encode(unsigned));
+  let sig;try{
+   const der=from64(service.private_key.replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,''));
+   const key=await webcrypto.subtle.importKey('pkcs8',der,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['sign']);
+   sig=await webcrypto.subtle.sign('RSASSA-PKCS1-v1_5',key,encoder.encode(unsigned));
+  }catch{throw code('unavailable',authError);}
   const data=new URLSearchParams({grant_type:'urn:ietf:params:oauth:grant-type:jwt-bearer',assertion:unsigned+'.'+b64url(new Uint8Array(sig))});
-  const r=await fetcher(OAUTH,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data,redirect:'error'});
-  const v=await r.json();if(!r.ok||typeof v.access_token!=='string'||!Number.isFinite(Number(v.expires_in)))throw code('unavailable','알림 서버의 Firebase 인증을 확인해 주세요.');
+  const r=await noRedirect(OAUTH,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data},authError);
+  if(!r.ok)throw code('unavailable',authError);const v=await jsonResponse(r,authError);if(typeof v?.access_token!=='string'||!Number.isFinite(Number(v.expires_in))||Number(v.expires_in)<=0)throw code('unavailable',authError);
   cache.key=cacheKey;cache.token=v.access_token;cache.exp=t+Math.min(3600,Number(v.expires_in));return cache.token;
  }
  async function verify(token){
   const c=claimsOf(token),t=Math.floor(clock()/1000);
   if(!c||c.aud!==PROJECT||c.iss!=='https://securetoken.google.com/'+PROJECT||!uidOK(c.sub)||!Number.isFinite(c.exp)||c.exp<=t||!Number.isFinite(c.iat)||c.iat>t+60||!Number.isFinite(c.auth_time)||c.auth_time>t+60)throw code('unauthenticated','기기 연결을 다시 확인해 주세요.');
   // Google's authenticated end-user lookup verifies the token; unsigned claims alone are never trusted.
-  const r=await fetcher(LOOKUP+'?key='+encodeURIComponent(API_KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token}),redirect:'error'});
+  const r=await noRedirect(LOOKUP+'?key='+encodeURIComponent(API_KEY),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken:token})},authError);
   if(!r.ok)throw code('unauthenticated','기기 연결을 다시 확인해 주세요.');
-  const v=await r.json(),u=v.users?.[0];if(v.users?.length!==1||u?.localId!==c.sub||u.disabled===true||Number(u.validSince||0)>c.auth_time)throw code('unauthenticated','기기 연결을 다시 확인해 주세요.');return c.sub;
+  const v=await jsonResponse(r,authError),u=v?.users?.[0];if(v?.users?.length!==1||u?.localId!==c.sub||u.disabled===true||Number(u.validSince||0)>c.auth_time)throw code('unauthenticated','기기 연결을 다시 확인해 주세요.');return c.sub;
  }
  const id='[A-Za-z0-9_-]{1,128}',room='[a-f0-9]{32}',mid='[-_A-Za-z0-9]{20}';
  const writable=new RegExp('^dg_push_v1/(?:devices/'+id+'|delivery/'+room+'/'+id+')$');
@@ -154,8 +165,8 @@ function makeServices({env,fetcher=fetch,clock=Date.now,webcrypto=crypto,cache={
  async function request(path,method='GET',body,etag,expectEtag=false){
   if(method==='GET'?!(writable.test(path)||readOnly.test(path)):!writable.test(path))throw Error('Forbidden DB path');
   const headers={'Authorization':'Bearer '+await access()};if(expectEtag)headers['X-Firebase-ETag']='true';if(etag)headers['if-match']=etag;if(method==='PUT')headers['Content-Type']='application/json';
-  const r=await fetcher(DB+'/'+path+'.json',{method,headers,body:method==='PUT'?JSON.stringify(body):undefined,redirect:'error'});
-  if(!r.ok&&r.status!==412)throw code('unavailable','알림 서버의 Firebase 접근 권한을 확인해 주세요.');return {status:r.status,etag:r.headers.get('etag'),value:await r.json()};
+  const r=await noRedirect(DB+'/'+path+'.json',{method,headers,body:method==='PUT'?JSON.stringify(body):undefined},dbError);
+  if(!r.ok&&r.status!==412)throw code('unavailable',dbError);return {status:r.status,etag:r.headers.get('etag'),value:await jsonResponse(r,dbError)};
  }
  async function get(path){if(/^dg_v1\/rooms\/[a-f0-9]{32}\/meta$/.test(path)){const [host,guest]=await Promise.all(['host','guest'].map(k=>get(path+'/'+k)));return host&&guest?{host,guest}:null;}return (await request(path)).value;}
  async function transaction(path,update){
@@ -172,9 +183,9 @@ function makeServices({env,fetcher=fetch,clock=Date.now,webcrypto=crypto,cache={
  async function send(msg){
   // HTTP v1 uses snake_case instead of the Admin SDK's camelCase fcmOptions.
   const {fcmOptions,...wp}=msg.webpush;const message={fid:msg.fid,notification:msg.notification,data:msg.data,webpush:{...wp,fcm_options:fcmOptions}};
-  const r=await fetcher(FCM,{method:'POST',headers:{'Authorization':'Bearer '+await access(),'Content-Type':'application/json'},body:JSON.stringify({message}),redirect:'error'});
+  const r=await noRedirect(FCM,{method:'POST',headers:{'Authorization':'Bearer '+await access(),'Content-Type':'application/json'},body:JSON.stringify({message})},sendError);
   if(!r.ok){let v;try{v=await r.json();}catch{}const status=v?.error?.details?.find(x=>x['@type']==='type.googleapis.com/google.firebase.fcm.v1.FcmError')?.errorCode;if(status==='UNREGISTERED')throw Object.assign(Error('Registration expired'),{code:'messaging/installation-id-not-registered'});throw code('unavailable','알림 발송을 완료하지 못했어요.');}
-  const v=await r.json();if(typeof v.name!=='string')throw code('unavailable','알림 발송을 확인하지 못했어요.');return v.name;
+  const v=await jsonResponse(r,sendError);if(typeof v?.name!=='string')throw code('unavailable','알림 발송을 확인하지 못했어요.');return v.name;
  }
  return {verify,get,transaction,remove:async path=>{await request(path,'DELETE');},send};
 }
@@ -216,4 +227,5 @@ function createWorker({serviceFactory=makeServices,clock=Date.now}={}){
   }catch(e){const status=statuses[e?.pushCode]||500;return result(status,{error:{code:status===500?'internal':e.pushCode,message:status===500?'알림 서버 연결을 확인해 주세요.':e.message}});}
  }};
 }
+export {createWorker,makeServices,claimsOf};
 export default createWorker();
