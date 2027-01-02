@@ -9,3 +9,4 @@
     {"name":"AI_RATE_LIMITER","namespace_id":"6102","simple":{"limit":2,"period":60}}
   ]
 }
+// Deploy version 0.8.0
