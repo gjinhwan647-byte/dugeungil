@@ -498,6 +498,8 @@ dialog h2[tabindex="-1"]:focus{outline:none}
 .recommend-reason{font-size:.86rem;background:#eef2e8;color:#385e4d;border-radius:9px;padding:9px 11px;margin:10px 0 0}
 .date-route-tools .date-course-map{height:280px}.date-course-map{min-height:240px}.inline-route-status{line-height:1.5}
 .taste-fields .taste-row{display:grid;grid-template-columns:minmax(95px,1fr) minmax(0,1.5fr);gap:10px;align-items:center;padding:10px 0;border-top:1px solid #e5e2d9;font-weight:650}.taste-row .select{font-size:.88rem;width:100%;min-width:0;padding:11px 5px 11px 8px}.taste-fields>.small{margin:5px 0 12px}.taste-row:last-child{padding-bottom:0}
+
+.date-course-map[data-naver-map-state="message"]{min-height:110px;height:auto;display:flex;align-items:center;justify-content:center;padding:18px}.date-course-map .date-map-message{margin:0;text-align:center;padding:0;line-height:1.55}
 </style>
 </head>
 <body>
@@ -1654,7 +1656,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   const app=$('#app'),nav=$('#nav'),modal=$('#modal');
   const PREP_TASKS=['영업시간·휴무 확인','예약·입장 가능 여부 확인','이동 경로와 교통비 확인','선물·편지·준비물 챙기기'];
   let allowSecretShare=false;
-  let run=null,history=[],view='home',guest=null,guestCode='',recordId=null,storageError=false,toastTimer=0,photoBusy=false,live=null,searching=false,searchMessage='',dateConfig=null,dateConfigPending=null,naverSdk=null;
+  let run=null,history=[],view='home',guest=null,guestCode='',recordId=null,storageError=false,toastTimer=0,photoBusy=false,live=null,searching=false,searchMessage='',dateConfig=null,dateConfigPending=null,naverSdk=null,naverAuthFailed=false;
   function restoreRun(x){const r=C.validateRun(x);if(!r)return null;if(r.config.mode==='course'){r.prepTasks=PREP_TASKS.map((_,i)=>x.prepTasks?.[i]===true);r.manual=D.normalizeList(x.manual).filter(v=>v.sourceType==='manual');r.excluded=Array.isArray(x.excluded)?x.excluded.filter(v=>typeof v==='string').slice(0,100):[];r.course=r.a&&r.b?D.validate(x.course,r.config,r.a,r.b):null;if(r.course&&r.plan&&r.plan.ids.join(',')===r.course.ids.join(',')){r.plan=r.course.plan;}else{r.course=null;r.plan=null;r.results={};if(['play','finish'].includes(r.stage))r.stage='plan';}}return r;}
   try{const raw=localStorage.getItem(key);if(raw){const s=JSON.parse(raw);run=restoreRun(s.run);history=(Array.isArray(s.history)?s.history:[]).map(restoreRun).filter(r=>r?.stage==='finish');}}
   catch{storageError=true;}
@@ -1723,28 +1725,72 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   function placeLinks(v,label='네이버 지도에서 보기'){return D.canNaver(v)?mapLink(label,D.naverPlace(v)):'<span class="small">이전 검색 장소 · 주소 직접 확인</span>';}
   function legLinks(a,b,cls='source-link'){return '';}
   function routeTools(r,c){return `<section class="date-route-tools"><div class="section-head"><h3>코스 지도</h3><span class="pill">${E(C.TRANSPORT[c.transport])}</span></div><div class="date-course-map" id="inline-course-map"><p class="small">${c.prepare==='secret'?'날짜별 지도 크게 보기를 누르면 외부 지도 서비스에 장소 좌표가 전달돼요.':'방문 순서와 이동 경로를 불러오는 중…'}</p></div><p class="small" id="inline-route-status">연결된 지도는 네이버 지도, 실제 경로는 Geoapify를 사용해요. 대중교통은 추정치예요.</p>${btn('날짜별 지도 크게 보기','course-map','secondary wide')}<p class="small">지도: NAVER · 경로: <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p></section>`;}
-  function loadNaver(id){if(window.naver?.maps?.Map)return Promise.resolve(window.naver.maps);if(naverSdk)return naverSdk;naverSdk=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+encodeURIComponent(id);script.async=true;let done=false;const timer=setTimeout(()=>finish(false),10000);function finish(ok){if(done)return;done=true;clearTimeout(timer);if(ok&&window.naver?.maps?.Map)resolve(window.naver.maps);else{script.remove();naverSdk=null;reject(Error('map-unavailable'));}}script.onload=()=>finish(true);script.onerror=()=>finish(false);document.head.append(script);});return naverSdk;}
+  function mapMessage(el,message){el.dataset.naverMapState='message';el.textContent='';const p=document.createElement('p');p.className='small date-map-message';p.textContent=message;el.append(p);}
+  function loadNaver(id){
+    if(naverAuthFailed)return Promise.reject(Error('map-auth'));
+    if(naverSdk)return naverSdk;
+    naverSdk=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');let done=false;
+      const timer=setTimeout(()=>finish(false,'map-timeout'),18000);
+      function finish(ok,reason='map-load'){
+        if(done)return;done=true;clearTimeout(timer);
+        if(ok&&window.naver?.maps?.Map&&window.naver.maps.LatLng)resolve(window.naver.maps);
+        else{script.remove();naverSdk=null;reject(Error(reason));}
+      }
+      window.dugeungilNaverReady=()=>finish(!naverAuthFailed,naverAuthFailed?'map-auth':'map-load');
+      window.navermap_authFailure=()=>{
+        naverAuthFailed=true;finish(false,'map-auth');
+        for(const el of document.querySelectorAll('[data-naver-attempt]'))mapMessage(el,'네이버 지도 인증 실패 · 운영자의 Client ID 및 등록 웹 주소를 확인해 주세요.');
+      };
+      script.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+encodeURIComponent(id)+'&callback=dugeungilNaverReady';
+      script.async=true;script.referrerPolicy='origin';script.onerror=()=>finish(false,'map-load');
+      document.head.append(script);
+    });
+    return naverSdk;
+  }
   async function actualRoute(stops,mode){if(mode==='public'||stops.length<2||stops.length>9||stops.some(s=>!D.coords(s.venue)||!D.canNaver(s.venue)))return null;const points=stops.map(s=>({lat:s.venue.lat,lng:s.venue.lng})),k=mode+JSON.stringify(points);if(!routeCache.has(k)){if(routeCache.size>=20)routeCache.delete(routeCache.keys().next().value);routeCache.set(k,dateRequest('/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points,mode:mode==='car'?'drive':'walk'})}).catch(()=>{routeCache.delete(k);return null;}));}return routeCache.get(k);}
   async function paintCourseMap(el,status,days,c){
     if(!el)return;const liveEl=()=>el.isConnected!==false;const config=await getDateConfig();if(!liveEl())return;
     const eligible=days.flatMap(d=>d.stops.filter(s=>D.coords(s.venue)&&D.canNaver(s.venue)));
-    if(!eligible.length){el.textContent='위치 좌표가 있는 장소가 없어요. 아래 주소로 확인해 주세요.';return;}
-    if(!config?.naverClientId){el.textContent='지도 연결 준비 중이에요. 방문 순서와 주소는 아래에서 확인할 수 있어요.';if(status)status.textContent='지도 표시 연결은 운영자가 한 번만 설정해요.';return;}
-    try{
-      const maps=await loadNaver(config.naverClientId);if(!liveEl())return;el.textContent='';
-      const first=eligible[0].venue,map=new maps.Map(el,{center:new maps.LatLng(first.lat,first.lng),zoom:14}),bounds=new maps.LatLngBounds();let n=0;
-      for(const w of days){const color=dayColors[w.day%dayColors.length];for(const [j,s] of w.stops.entries()){const v=s.venue;if(!D.coords(v)||!D.canNaver(v))continue;const pos=new maps.LatLng(v.lat,v.lng);bounds.extend(pos);n++;new maps.Marker({map,position:pos,title:v.name,icon:{content:'<span class="date-map-marker" style="background:'+color+'">'+(j+1)+'</span>',anchor:new maps.Point(15,15)}});}}
-      if(n>1)map.fitBounds(bounds,{top:30,right:30,bottom:30,left:30});
-      const results=await Promise.all(days.map(w=>config.route?actualRoute(w.stops,c.transport):null));if(!liveEl())return;
-      let actual=0,estimated=0,missing=0,compared=0,notes=[];
-      for(const [i,w] of days.entries()){
-        const color=dayColors[w.day%dayColors.length],result=results[i];if(result?.legs?.length===w.stops.length-1&&Array.isArray(result.lines)&&result.lines.length){
-          for(const l of result.lines)new maps.Polyline({map,path:l.map(p=>new maps.LatLng(p[1],p[0])),strokeColor:color,strokeWeight:4,strokeOpacity:.9});
-          const m=result.legs.reduce((a,l)=>a+l.minutes,0);actual+=m;compared+=w.stops.reduce((a,l)=>a+l.travel,0);notes.push((w.day+1)+'일차 '+result.legs.map((l,j)=>(j+1)+'→'+(j+2)+' '+l.minutes+'분').join(' · '));
-        }else{for(let j=1;j<w.stops.length;j++){const a=w.stops[j-1].venue,b=w.stops[j].venue;if(D.coords(a)&&D.coords(b)&&D.canNaver(a)&&D.canNaver(b)){new maps.Polyline({map,path:[new maps.LatLng(a.lat,a.lng),new maps.LatLng(b.lat,b.lng)],strokeColor:color,strokeWeight:3,strokeOpacity:.65,strokeStyle:'shortdash'});estimated+=w.stops[j].travel;}else missing++;}}
+    if(!eligible.length){mapMessage(el,'위치 좌표가 있는 장소가 없어요. 실제 장소 검색 후 다시 확인해 주세요.');return;}
+    const resultsPromise=Promise.all(days.map(w=>config?.route?actualRoute(w.stops,c.transport):null));
+    let maps=null,map=null;
+    if(!config?.naverClientId){mapMessage(el,'지도 연결 준비 중이에요. 방문 순서와 주소는 아래에서 확인할 수 있어요.');}
+    else{
+      el.dataset.naverAttempt='1';
+      try{
+        maps=await loadNaver(config.naverClientId);if(!liveEl())return;
+        if(naverAuthFailed)throw Error('map-auth');
+        el.textContent='';el.dataset.naverMapState='ready';
+        const first=eligible[0].venue;map=new maps.Map(el,{center:new maps.LatLng(first.lat,first.lng),zoom:14});const positions=[];
+        for(const w of days){const color=dayColors[w.day%dayColors.length];for(const [j,s] of w.stops.entries()){
+          const v=s.venue;if(!D.coords(v)||!D.canNaver(v))continue;
+          const pos=new maps.LatLng(v.lat,v.lng);positions.push(pos);
+          new maps.Marker({map,position:pos,title:v.name,icon:{content:'<span class="date-map-marker" style="background:'+color+'">'+(j+1)+'</span>',anchor:new maps.Point(15,15)}});
+        }}
+        if(positions.length>1)map.fitBounds(positions,{top:30,right:30,bottom:30,left:30,maxZoom:17});
+      }catch(e){
+        map=null;
+        if(liveEl())mapMessage(el,naverAuthFailed||e.message==='map-auth'?'네이버 지도 인증 실패 · 운영자의 Client ID 및 등록 웹 주소를 확인해 주세요.':e.message==='map-timeout'||e.message==='map-load'?'네이버 지도 로딩 실패 · 인터넷 연결을 확인하고 다시 열어 주세요.':'지도 표시 오류 · 주소와 방문 순서는 아래에서 확인할 수 있어요.');
       }
-      if(status)status.textContent=(notes.length?'실제 도로 경로(Geoapify) '+actual+'분 · '+notes.join(' / ')+(actual>compared?' · 계획보다 '+(actual-compared)+'분 길어요. 일정을 확인해 주세요.':''):'실제 경로 미조회')+(estimated?' · 점선: 직선 연결 / 이동 추정 '+estimated+'분':'')+(missing?' · 위치 미확인 '+missing+'구간':'')+' · 경로/장소 자료: Geoapify © OpenStreetMap contributors. 실시간 교통·영업시간 미반영.';
-    }catch{if(liveEl())el.textContent='지도를 불러오지 못했어요. 아래 주소와 방문 순서를 확인해 주세요.';}
+    }
+    const results=await resultsPromise;if(!liveEl())return;
+    const draw=(options)=>{if(!map||naverAuthFailed)return;try{new maps.Polyline({map,...options});}catch{map=null;mapMessage(el,'지도 경로 표시 오류 · 아래 이동 시간을 확인해 주세요.');}};
+    let actual=0,estimated=0,missing=0,compared=0,notes=[];
+    for(const [i,w] of days.entries()){
+      const color=dayColors[w.day%dayColors.length],result=results[i];
+      if(result?.legs?.length===w.stops.length-1&&Array.isArray(result.lines)&&result.lines.length){
+        for(const l of result.lines)if(map&&!naverAuthFailed)draw({path:l.map(p=>new maps.LatLng(p[1],p[0])),strokeColor:color,strokeWeight:4,strokeOpacity:.9});
+        const m=result.legs.reduce((a,l)=>a+l.minutes,0);actual+=m;compared+=w.stops.reduce((a,l)=>a+l.travel,0);notes.push((w.day+1)+'일차 '+result.legs.map((l,j)=>(j+1)+'→'+(j+2)+' '+l.minutes+'분').join(' · '));
+      }else{for(let j=1;j<w.stops.length;j++){
+        const a=w.stops[j-1].venue,b=w.stops[j].venue;
+        if(D.coords(a)&&D.coords(b)&&D.canNaver(a)&&D.canNaver(b)){
+          if(map&&!naverAuthFailed)draw({path:[new maps.LatLng(a.lat,a.lng),new maps.LatLng(b.lat,b.lng)],strokeColor:color,strokeWeight:3,strokeOpacity:.65,strokeStyle:'shortdash'});
+          estimated+=w.stops[j].travel;
+        }else missing++;
+      }}
+    }
+    if(status)status.textContent=(notes.length?'실제 도로 경로(Geoapify) '+actual+'분 · '+notes.join(' / ')+(actual>compared?' · 계획보다 '+(actual-compared)+'분 길어요. 일정을 확인해 주세요.':''):'실제 경로 미조회')+(estimated?' · '+(map&&!naverAuthFailed?'점선: 직선 연결 / ':'')+'이동 추정 '+estimated+'분':'')+(missing?' · 위치 미확인 '+missing+'구간':'')+' · 경로/장소 자료: Geoapify © OpenStreetMap contributors. 실시간 교통·영업시간 미반영.';
   }
   function openCourseMap(day=0){
     const r=run?.course,w=r?.days.find(x=>x.day===day);if(!w)return;
@@ -1922,7 +1968,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 정말 피하고 싶은 활동은 제외하고, 별로 안 좋아하는 활동은 순위를 낮춰요. 혼자 준비할 때는 상대 취향을 우선해요.</p><p>현재 버전은 0.6.1 무료 시험판이에요. 함께 만들기, 내가 준비하기, 비밀 데이트 중 선택할 수 있어요. 비밀 데이트는 이 기기에서만 준비하고 직접 공유하기 전에는 상대에게 전송하지 않아요. 도보·대중교통·자동차 이동 예상과 교통비 확보, 네이버 지도 표시와 Geoapify 도보·자동차 경로 확인을 지원하도록 준비했어요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 공공데이터와 Geoapify 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 푸시 알림은 홈 화면 앱에서 알림을 허용하고 Cloudflare 알림 서버 연결을 완료하면 사용할 수 있어요. 알림센터에는 메시지 내용과 상대방 이름이 표시되지 않아요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 정말 피하고 싶은 활동은 제외하고, 별로 안 좋아하는 활동은 순위를 낮춰요. 혼자 준비할 때는 상대 취향을 우선해요.</p><p>현재 버전은 0.6.2 무료 시험판이에요. 함께 만들기, 내가 준비하기, 비밀 데이트 중 선택할 수 있어요. 비밀 데이트는 이 기기에서만 준비하고 직접 공유하기 전에는 상대에게 전송하지 않아요. 도보·대중교통·자동차 이동 예상과 교통비 확보, 네이버 지도 표시와 Geoapify 도보·자동차 경로 확인을 지원하도록 준비했어요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 공공데이터와 Geoapify 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 푸시 알림은 홈 화면 앱에서 알림을 허용하고 Cloudflare 알림 서버 연결을 완료하면 사용할 수 있어요. 알림센터에는 메시지 내용과 상대방 이름이 표시되지 않아요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
