@@ -500,6 +500,11 @@ dialog h2[tabindex="-1"]:focus{outline:none}
 .taste-fields .taste-row{display:grid;grid-template-columns:minmax(95px,1fr) minmax(0,1.5fr);gap:10px;align-items:center;padding:10px 0;border-top:1px solid #e5e2d9;font-weight:650}.taste-row .select{font-size:.88rem;width:100%;min-width:0;padding:11px 5px 11px 8px}.taste-fields>.small{margin:5px 0 12px}.taste-row:last-child{padding-bottom:0}
 
 .date-course-map[data-naver-map-state="message"]{min-height:110px;height:auto;display:flex;align-items:center;justify-content:center;padding:18px}.date-course-map .date-map-message{margin:0;text-align:center;padding:0;line-height:1.55}
+
+/* Date itinerary feedback sits beside the existing cost/time summary. */
+.course-timing{margin:12px 16px 0;padding:11px 12px;background:var(--soft,#e9eee3);border-radius:11px;font-size:.87rem;line-height:1.55;color:var(--ink,#23483b)}
+.course-timing p{margin:0}.course-timing .link-btn{min-height:36px;padding:6px 0 0;font-size:.86rem}.course-timing.actual{background:#edf2e9}.course-timing.adjusted{background:#fbefda;color:#765129}.course-timing.pending{background:#eef1eb}
+.course-tastes{margin:14px 16px 4px;padding:12px 0 3px;border-top:1px solid #e5e5dc}.course-tastes h3{margin:0 0 7px;font-size:.96rem}.course-tastes p{margin:5px 0;display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:.86rem}.course-tastes p b{min-width:0;overflow-wrap:anywhere}.course-tastes p span{text-align:right;color:#52645a}.course-tastes small{display:block;line-height:1.5;color:#66766b;margin-top:8px}
 </style>
 </head>
 <body>
@@ -800,20 +805,27 @@ const Course = (()=>{
       return {day,date:c.date?C.datePlus(c.date,day):'',from:offset+from,to:offset+to,span,long:span>=240,maxStops:days===1&&c.duration<=240?(c.duration>=210?5:c.duration>=145?4:c.duration>=75?3:2):span>=590?9:span>=470?8:span>=350?7:span>=230?5:span>=135?4:span>=65?3:2};
     });
   }
-  function slot(v,m,previous,start,c,w,index){
-    const leg=transit(previous,v,c.transport),breakBefore=w.long&&index>0&&index%3===0?15:0;
+  // A road fact belongs to one directed pair of exact coordinates and one mode.
+  // Recalculate every schedule on restore; never trust stored start/end times.
+  function roadFact(a,b,c,value){
+    if(!a||!b||!value||!['walk','car'].includes(c.transport)||!coords(a)||!coords(b)||!canNaver(a)||!canNaver(b))return null;
+    if(value.mode!==c.transport||value.fromId!==a.id||value.toId!==b.id||value.fromLat!==a.lat||value.fromLng!==a.lng||value.toLat!==b.lat||value.toLng!==b.lng||!integer(value.minutes,0,1440)||!integer(value.meters,0,1000000))return null;
+    return {mode:c.transport,fromId:a.id,toId:b.id,fromLat:a.lat,fromLng:a.lng,toLat:b.lat,toLng:b.lng,minutes:value.minutes,meters:value.meters};
+  }
+  function slot(v,m,previous,start,c,w,index,fact=null){
+    const road=roadFact(previous,v,c,fact),leg=road?{minutes:road.minutes,method:'road',meters:road.meters}:transit(previous,v,c.transport),breakBefore=w.long&&index>0&&index%3===0?15:0;
     let from=start+leg.minutes+breakBefore;
     const visit=Math.max(v.visit,m.min,w.long?({food:55,cafe:45,gallery:40,sight:35,shop:30,park:35}[v.kind]||0):0);
     let wait=0;
     const offset=w.day*1440;
-    if(w.long&&v.hours?.length&&w.date&&!isOpen(v,w.date,from-offset,from-offset+visit)){
+    if((w.long||road)&&v.hours?.length&&w.date&&!isOpen(v,w.date,from-offset,from-offset+visit)){
       const d=dayOf(w.date),next=v.hours.filter(h=>h.days.includes(d)&&h.from>=from-offset&&h.from+visit<=h.to&&(!v.lastEntry||h.from<=v.lastEntry)).map(h=>h.from).sort((a,b)=>a-b)[0];
       if(next!==undefined&&next-(from-offset)<=90){wait=next-(from-offset);from+=wait;}
     }
     const end=from+visit;
-    return {venue:v,id:m.id,day:w.day,date:w.date,travel:leg.minutes,travelMethod:leg.method,meters:leg.meters,from,end,visit,breakBefore,wait,cost:Math.max(v.cap,m.max),openKnown:!!v.hours?.length&&!!w.date&&!v.uncertain};
+    return {venue:v,id:m.id,day:w.day,date:w.date,travel:leg.minutes,travelMethod:leg.method,meters:leg.meters,from,end,visit,breakBefore,wait,cost:Math.max(v.cap,m.max),openKnown:!!v.hours?.length&&!!w.date&&!v.uncertain,...(road?{roadLeg:road}:{})};
   }
-  const fits=(s,w,c)=>s.end<=w.to&&isOpen(s.venue,w.date,s.from-w.day*1440,s.end-w.day*1440)&&!(s.meters!==null&&s.travelMethod==='estimate'&&s.meters>(c.transport==='car'?18000:c.transport==='public'?8000:c.pace==='walk'?1800:650));
+  const fits=(s,w,c)=>s.end<=w.to&&isOpen(s.venue,w.date,s.from-w.day*1440,s.end-w.day*1440)&&!(s.meters!==null&&s.travelMethod==='estimate'&&s.meters>(c.transport==='car'?18000:c.transport==='public'?8000:c.pace==='walk'?1800:650))&&!(s.travelMethod==='road'&&s.meters>(c.transport==='car'?25000:c.pace==='walk'?2500:1000));
   function formatRoute(stops,c,a,b){
     const start=minute(c.start),end=stops.length?stops.at(-1).end:start,ids=stops.map(s=>s.id),cost=stops.reduce((n,s)=>n+s.cost,0),travel=stops.reduce((n,s)=>n+s.travel,0),reserve=c.duration>=60?10:5;
     const days=windows(c).map(w=>{
@@ -834,8 +846,23 @@ const Course = (()=>{
     const scheduledMinutes=stops.reduce((n,s)=>n+s.visit+s.travel+s.breakBefore+s.wait,0);
     return {stops,days,totalMinutes:end-start,scheduledMinutes,travel,cost,reserve,area:c.area,starts:c.start,date:c.date,ids,plan:{ids,minutes:ids.reduce((n,id)=>n+C.byId[id].min,0),cost:ids.reduce((n,id)=>n+C.byId[id].max,0),reserve,common:a.likes.filter(t=>b.likes.includes(t)&&ids.some(id=>C.byId[id].tag===t)),coverage:[a,b].map(p=>ids.filter(id=>p.likes.includes(C.byId[id].tag)).length),vetoes:[...new Set([...a.avoid,...b.avoid])],wishCount:[a,b].filter(p=>p.wish&&ids.includes(p.wish)).length}};
   }
-  function preferenceScore(p,t){return p.avoid.includes(t)?-100:(p.softAvoid||[]).includes(t)?-9:p.likes.includes(t)?7:(p.tryNew||[]).includes(t)?4:(p.okay||[]).includes(t)?2:0;}
-  function preferenceReason(c,a,b,v,m){const tag=K[v.kind].tag,ps=c.prepare==='together'||c.includeOwn?[a,b]:[b],labels=ps.map(p=>({name:p.name,value:preferenceScore(p,tag)}));if(labels.some(x=>x.value<0))return '취향이 조금 달라요 · 다른 장소로 교체할 수 있어요';if(labels.length===2&&labels.every(x=>x.value===7))return '두 사람이 좋아하는 활동';if(labels.some(x=>x.value===7))return labels.filter(x=>x.value===7).map(x=>x.name).join('·')+'님이 좋아하는 활동';if(labels.some(x=>x.value===4))return '새롭게 경험해 보고 싶은 활동';if(labels.some(x=>x.value===2))return '함께라면 괜찮은 활동';return '시간·거리·예산을 고려한 후보';}
+  function preferenceScore(p,t){return p.avoid.includes(t)?-100:(p.softAvoid||[]).includes(t)?-4:p.likes.includes(t)?7:(p.tryNew||[]).includes(t)?4:(p.okay||[]).includes(t)?2:0;}
+  function preferenceReason(c,a,b,v,m){
+    const tag=K[v.kind].tag,ps=c.prepare==='together'||c.includeOwn?[a,b]:[b],labels=ps.map(p=>({name:p.name,value:preferenceScore(p,tag),food:v.kind==='food'&&v.cuisine&&(p.foodLikes||[]).includes(v.cuisine)}));
+    const likes=labels.filter(x=>x.value===7||x.food),soft=labels.filter(x=>x.value<0);
+    if(likes.length&&soft.length&&likes.some(x=>!soft.includes(x)))return likes.filter(x=>!soft.includes(x)).map(x=>x.name).join('·')+'님 선호 · '+soft.map(x=>x.name).join('·')+'님은 덜 선호';
+    if(soft.length)return '덜 선호하는 활동 · 다른 장소로 교체할 수 있어요';
+    if(labels.length===2&&likes.length===2)return '두 사람이 좋아하는 장소';
+    if(likes.length)return likes.map(x=>x.name).join('·')+'님이 좋아하는 장소';
+    if(labels.some(x=>x.value===4))return '새롭게 경험해 보고 싶은 장소';
+    if(labels.some(x=>x.value===2))return '함께라면 괜찮은 장소';
+    if(m&&ps.some(p=>p.likes.includes(m.tag)))return '좋아하는 활동을 함께 즐길 장소';
+    return '시간·거리·예산을 고려한 후보';
+  }
+  function preferenceSummary(c,a,b,stops){
+    const ps=c.prepare==='together'||c.includeOwn?[a,b]:[b],rows=ps.map(p=>({name:p.name,likes:stops.filter(s=>preferenceScore(p,K[s.venue.kind].tag)===7||s.venue.kind==='food'&&s.venue.cuisine&&(p.foodLikes||[]).includes(s.venue.cuisine)).length,tryNew:stops.filter(s=>preferenceScore(p,K[s.venue.kind].tag)===4).length}));
+    return {rows,mixed:ps.length===2?stops.filter(s=>{const q=ps.map(p=>preferenceScore(p,K[s.venue.kind].tag));return q.some(x=>x>=4)&&q.some(x=>x<0);}).length:0};
+  }
   function planDay(c,a,b,pool,seed,avoidRoute,w,budget,used,signals){
     if(w.span<=0)return [];
     const options=pool.filter(v=>!used.some(x=>x.venue.id===v.id||x.venue.address===v.address)).flatMap(v=>K[v.kind].ids.map(id=>({v,m:C.byId[id]})).filter(({v,m})=>!used.some(x=>x.id===m.id)&&allowed(v,m,c,a,b)));
@@ -849,8 +876,11 @@ const Course = (()=>{
       const special=c.occasion==='birthday'||c.occasion==='anniversary'||c.occasion==='surprise';
       const occasionScore=special?st.reduce((n,x)=>n+(['food','cafe','sight','gallery'].includes(x.venue.kind)?2:0),0):0;
       const partnerScore=c.prepare!=='together'?6*(bb+vb):0;
-      const preference=st.reduce((n,x)=>n+scored.reduce((sum,p)=>{const tag=K[x.venue.kind].tag,mission=C.byId[x.id].tag;const weight=t=>!partnerOnly&&p.likes.includes(t)?0:preferenceScore(p,t);return sum+weight(tag)*2+(tag!==mission?weight(mission):0);},0),0);
-      return 22*st.length+preference+2*theme+foodScore+occasionScore+partnerScore+8*breadth+5*(aa+bb)+ (partnerOnly?0:6*Math.min(aa,bb)-2*Math.abs(aa-bb))+2*(va+vb)+5*new Set(tags).size+6*new Set(kinds).size-10*(st.length-new Set(kinds).size)+scored.filter(p=>p.wish&&ids.includes(p.wish)).length*13+st.filter(x=>x.openKnown).length*.7+st.filter(x=>x.venue.sourceType==='catalogue').length*.3+(w.span>=110&&kinds.includes('food')&&scored.some(p=>p.likes.includes('food'))?6:0)+(w.long?Math.min(w.span,s.end-w.from)*.025+mealWindows.size*30:0)-s.travel*.42-s.cost/25000-st.reduce((n,x)=>n+x.wait,0)*.12-st.filter(x=>x.venue.uncertain).length*10+st.reduce((n,x)=>n+noise(x.venue.id+x.id),0)-st.filter(x=>avoidRoute.includes(x.venue.id)).length*2+st.reduce((n,x)=>n+(signals.tags?.[C.byId[x.id].tag]||0)+(signals.tags?.[K[x.venue.kind].tag]||0)*.5-(signals.visited?.includes(x.venue.id)?4:0),0);
+      const preference=st.reduce((n,x)=>n+scored.reduce((sum,p)=>{const tag=K[x.venue.kind].tag,mission=C.byId[x.id].tag;const weight=t=>preferenceScore(p,t);return sum+weight(tag)*1.5+(tag!==mission?weight(mission)*.5:0);},0),0);
+      const preferred=p=>new Set(st.filter(x=>p.likes.includes(K[x.venue.kind].tag)||x.venue.kind==='food'&&x.venue.cuisine&&(p.foodLikes||[]).includes(x.venue.cuisine)).map(x=>K[x.venue.kind].tag)).size;
+      const balance=partnerOnly?0:10*Math.min(preferred(a),preferred(b))-3*Math.abs(preferred(a)-preferred(b));
+      const locationQuality=st.filter(x=>coords(x.venue)&&canNaver(x.venue)).length*2.5-st.filter(x=>x.travelMethod==='buffer').length*3;
+      return 22*st.length+preference+balance+locationQuality+2*theme+foodScore+occasionScore+partnerScore+8*breadth+5*(aa+bb)+ (partnerOnly?0:6*Math.min(aa,bb)-2*Math.abs(aa-bb))+2*(va+vb)+5*new Set(tags).size+6*new Set(kinds).size-10*(st.length-new Set(kinds).size)+scored.filter(p=>p.wish&&ids.includes(p.wish)).length*24+st.filter(x=>x.openKnown).length*.7+st.filter(x=>x.venue.sourceType==='catalogue').length*.3+(w.span>=110&&kinds.includes('food')&&scored.some(p=>p.likes.includes('food'))?6:0)+(w.long?Math.min(w.span,s.end-w.from)*.025+mealWindows.size*30:0)-s.travel*.62-s.cost/25000-st.reduce((n,x)=>n+x.wait,0)*.12-st.filter(x=>x.venue.uncertain).length*10+st.reduce((n,x)=>n+noise(x.venue.id+x.id),0)-st.filter(x=>avoidRoute.includes(x.venue.id)).length*2+st.reduce((n,x)=>n+(signals.tags?.[C.byId[x.id].tag]||0)+(signals.tags?.[K[x.venue.kind].tag]||0)*.5-(signals.visited?.includes(x.venue.id)?4:0),0);
     }
 
     let states=[{stops:[],end:w.from,cost:0,travel:0}],best=states[0],bestScore=-Infinity;
@@ -867,6 +897,19 @@ const Course = (()=>{
         const t={stops:[...s.stops,x],end:x.end,cost:s.cost+x.cost,travel:s.travel+x.travel};t.score=score(t);next.push(t);if(t.score>bestScore){best=t;bestScore=t.score;}
       }
       if(!next.length)break;next.sort((x,y)=>y.score-x.score);states=next.slice(0,160);
+    }
+    // Improve the chosen day's sequence without swapping out preferred venues,
+    // violating a meal/opening window or changing the day's budget.
+    for(let pass=0;pass<2&&best.stops.length>=3;pass++){
+      let improved=best;
+      for(let i=0;i<best.stops.length-1;i++)for(let j=i+1;j<best.stops.length;j++){
+        const order=[...best.stops.slice(0,i),...best.stops.slice(i,j+1).reverse(),...best.stops.slice(j+1)];
+        const candidate={stops:[],end:w.from,cost:0,travel:0};
+        for(const x of order){const t=slot(x.venue,C.byId[x.id],candidate.stops.at(-1)?.venue,candidate.end,c,w,candidate.stops.length);if(!fits(t,w,c))break;candidate.stops.push(t);candidate.end=t.end;candidate.cost+=t.cost;candidate.travel+=t.travel;}
+        if(candidate.stops.length!==order.length||candidate.cost>budget||candidate.travel>=improved.travel)continue;
+        if(score(candidate)>=score(best)-.001)improved=candidate;
+      }
+      if(improved===best)break;best=improved;
     }
     return best.stops;
   }
@@ -894,10 +937,35 @@ const Course = (()=>{
       if(index>=w.maxStops)return null;
       const v=cleanVenue(entry?.venue),m=C.byId[entry?.id];if(!v||!m||seen.has(v.id)||seen.has(v.address)||ids.has(m.id)||!allowed(v,m,c,a,b))return null;
       if(v.kind==='food'&&(stops.some(x=>x.day===day&&x.venue.kind==='food'&&(x.venue.cuisine||'unknown')===(v.cuisine||'unknown'))||w.long&&stops.filter(x=>x.day===day&&x.venue.kind==='food').length>=2))return null;
-      const s=slot(v,m,index?stops.at(-1)?.venue:null,time,c,w,index);
+      const s=slot(v,m,index?stops.at(-1)?.venue:null,time,c,w,index,entry.roadLeg);
       if(!fits(s,w,c))return null;seen.add(v.id);seen.add(v.address);ids.add(m.id);time=s.end;cost+=s.cost;stops.push(s);index++;
     }
     if(cost>C.activityBudget(c))return null;return formatRoute(stops,c,a,b);
+  }
+  function applyRoadTimes(route,cRaw,aRaw,bRaw,results){
+    const c=C.config(cRaw),a=C.profile(aRaw),b=C.profile(bRaw);
+    if(!route?.stops?.length||!['walk','car'].includes(c.transport)||!Array.isArray(results))return {course:route,removed:[],updated:false};
+    const stops=[],removed=[];let updated=false;
+    for(const w of windows(c)){
+      const day=route.stops.filter(s=>s.day===w.day),r=results[w.day];let time=w.from;
+      const usable=day.length>1&&r?.source==='geoapify'&&Array.isArray(r.legs)&&r.legs.length===day.length-1&&r.legs.every(l=>integer(l?.minutes,0,1440)&&integer(l?.meters,0,1000000))&&day.every(s=>coords(s.venue)&&canNaver(s.venue));
+      if(usable)updated=true;
+      for(let i=0;i<day.length;i++){
+        const entry=day[i],v=entry.venue,prev=i?day[i-1].venue:null;
+        const fact=usable&&prev?{mode:c.transport,fromId:prev.id,toId:v.id,fromLat:prev.lat,fromLng:prev.lng,toLat:v.lat,toLng:v.lng,...r.legs[i-1]}:entry.roadLeg;
+        const s=slot(v,C.byId[entry.id],prev,time,c,w,i,fact);
+        if(!fits(s,w,c)){
+          // Do not silently replace a location or invent a route for a changed
+          // adjacency. Keep the feasible prefix; the user can choose another.
+          if(!usable)return {course:route,removed:[],updated:false};
+          removed.push(...day.slice(i).map(x=>x.venue.name));break;
+        }
+        stops.push(s);time=s.end;
+      }
+    }
+    if(!updated)return {course:route,removed:[],updated:false};
+    const course=validate({stops},c,a,b);
+    return course?{course,removed,updated:true}:{course:route,removed:[],updated:false};
   }
   function reorder(route,c,a,b,index,step){
     if(!route?.stops||!Number.isInteger(index)||![1,-1].includes(step))return null;
@@ -942,7 +1010,7 @@ const Course = (()=>{
     if(!result.length&&failures)throw Error('장소 정보를 불러오지 못했어요. 연결을 확인해 주세요.');
     return {venues:normalizeList(result),center:trim(anchor.address_name||anchor.place_name||q,100),partial:failures>0};
   }
-  return {preferenceReason,preferenceScore,KINDS,K,REGIONS,CUISINES,cuisine,catalogue,starters,region,cleanVenue,normalizeList,plan,validate,reorder,replaceStop,windows,clock,minute,transit,distance,coords,mapUrl,directionUrl,routeUrl,naverPlace,naverDirection,canNaver,DEFAULT_JS_KEY,loadKakao,searchWithMaps};
+  return {preferenceReason,preferenceScore,preferenceSummary,applyRoadTimes,KINDS,K,REGIONS,CUISINES,cuisine,catalogue,starters,region,cleanVenue,normalizeList,plan,validate,reorder,replaceStop,windows,clock,minute,transit,distance,coords,mapUrl,directionUrl,routeUrl,naverPlace,naverDirection,canNaver,DEFAULT_JS_KEY,loadKakao,searchWithMaps};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=Course;
 </script>
@@ -1719,7 +1787,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   function makeCourse(remix=false){const old=remix?(run.course?.stops||[]).map(s=>s.venue.id):[];run.seed=C.newId();const route=D.plan(run.config,run.a,run.b,courseCandidates(),run.seed,old,signals());run.course=route.stops.length?route:null;run.plan=route.stops.length?route.plan:null;run.results={};run.stage='plan';persist();go('plan');}
   const mapLink=(label,url,cls='map-link')=>`<a class="${cls}" href="${E(url)}" target="_blank" rel="noopener noreferrer">${cls.includes('map-link')?uiIcon('pin'):''}${E(label)}</a>`;
   const DATE_API='https://dugeungil-date.wlsghks458.workers.dev/api';
-  const routeCache=new Map(),dayColors=['#346b55','#c36b55','#57689c'];
+  const routeCache=new Map(),timingState=new WeakMap(),dayColors=['#346b55','#c36b55','#57689c'];
   async function dateRequest(path,options={}){const response=await fetch(DATE_API+path,{...options,signal:AbortSignal.timeout(18000)});const data=await response.json();if(!response.ok||data.error)throw Error(data.error||'unavailable');return data;}
   async function getDateConfig(){if(dateConfig)return dateConfig;if(!dateConfigPending){dateConfigPending=dateRequest('/config').then(x=>dateConfig=x).catch(()=>null).finally(()=>dateConfigPending=null);}return dateConfigPending;}
   function placeLinks(v,label='네이버 지도에서 보기'){return D.canNaver(v)?mapLink(label,D.naverPlace(v)):'<span class="small">이전 검색 장소 · 주소 직접 확인</span>';}
@@ -1749,13 +1817,56 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     return naverSdk;
   }
   async function actualRoute(stops,mode){if(mode==='public'||stops.length<2||stops.length>9||stops.some(s=>!D.coords(s.venue)||!D.canNaver(s.venue)))return null;const points=stops.map(s=>({lat:s.venue.lat,lng:s.venue.lng})),k=mode+JSON.stringify(points);if(!routeCache.has(k)){if(routeCache.size>=20)routeCache.delete(routeCache.keys().next().value);routeCache.set(k,dateRequest('/route',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({points,mode:mode==='car'?'drive':'walk'})}).catch(()=>{routeCache.delete(k);return null;}));}return routeCache.get(k);}
+  function timingInfo(r,c){
+    const legs=r.stops.filter(s=>s.travelMethod!=='start'),actual=legs.filter(s=>s.travelMethod==='road').length,state=timingState.get(r);
+    if(c.transport==='public')return {message:'대중교통은 예상 이동 시간으로 계획해요.',kind:'estimate'};
+    if(state?.pending)return {message:'실제 이동 경로를 확인해 일정표를 조정하고 있어요…',kind:'pending'};
+    if(state?.removed?.length)return {message:'실제 이동·운영시간·거리 조건에 맞춰 '+state.removed.length+'곳을 줄였어요. '+state.removed.join(' · ')+' · 코스 다시 섞기에서 다른 조합을 확인할 수 있어요.',kind:'adjusted'};
+    if(!legs.length)return {message:'장소 간 추가 이동이 없는 코스예요.',kind:'estimate'};
+    if(actual===legs.length)return {message:state?.failed?'재조회 실패 · 이전에 조회한 도로 경로 시간으로 일정을 유지해요.':'실제 도로 경로 기반 예상 시간으로 일정표를 조정했어요.',kind:state?.failed?'partial':'actual'};
+    if(actual)return {message:actual+'/'+legs.length+'구간 실제 경로 반영 · 나머지는 이동 추정이에요.',kind:'partial'};
+    if(c.prepare==='secret'&&!state)return {message:'비밀 데이트는 직접 요청하기 전까지 장소 좌표를 외부 경로 서비스에 보내지 않아요.',kind:'secret'};
+    if(state?.failed)return {message:'실제 경로를 조회하지 못해 예상 이동 시간으로 계획했어요.',kind:'estimate'};
+    return {message:'이동 시간은 경로 확인 전 예상치예요.',kind:'estimate'};
+  }
+  function timingControls(r,c){
+    const i=timingInfo(r,c),canRequest=c.transport!=='public'&&r.days.some(w=>w.stops.length>=2&&w.stops.every(s=>D.coords(s.venue)&&D.canNaver(s.venue)));
+    return `<div id="course-timing" class="course-timing ${i.kind}" role="status"><p id="course-timing-message">${E(i.message)}</p>${canRequest&&i.kind!=='actual'&&i.kind!=='pending'?btn(c.prepare==='secret'?'실제 이동 시간 확인':'실제 경로 다시 확인','route-timing','link-btn'):''}</div>`;
+  }
+  function tasteSummary(r,c){
+    const info=D.preferenceSummary(c,run.a,run.b,r.stops);
+    return `<div class="course-tastes"><h3>${info.rows.length===1?'상대 취향 반영':'두 사람의 취향 반영'}</h3>${info.rows.map(p=>`<p><b>${E(p.name)}</b><span>선호 장소 ${p.likes}곳${p.tryNew?' · 새 경험 '+p.tryNew+'곳':''}</span></p>`).join('')}${info.mixed?`<small>취향이 다른 장소 ${info.mixed}곳 · 서로 좋아하는 활동을 함께 고려했어요.</small>`:''}</div>`;
+  }
+  async function refreshCourseTiming(r,explicit=false){
+    if(!r||run?.course!==r||run.stage!=='plan'||run.config.transport==='public'||run.config.prepare==='secret'&&!explicit)return;
+    const c=run.config;
+    if(timingState.get(r)?.pending||timingState.has(r)&&!explicit)return;
+    if(!r.days.some(w=>w.stops.length>=2&&w.stops.every(s=>D.coords(s.venue)&&D.canNaver(s.venue))))return;
+    timingState.set(r,{pending:true});
+    const timing=$('#course-timing');if(timing?.isConnected)timing.outerHTML=timingControls(r,c);
+    try{
+      const cfg=await getDateConfig();if(run?.course!==r||run.config!==c||run.stage!=='plan'){timingState.delete(r);return;}
+      const results=await Promise.all(r.days.map(w=>cfg?.route?actualRoute(w.stops,c.transport):null));
+      if(run?.course!==r||run.config!==c||run.stage!=='plan'){timingState.delete(r);return;}
+      const next=D.applyRoadTimes(r,c,run.a,run.b,results);
+      if(next.updated){
+        timingState.set(next.course,{removed:next.removed});run.course=next.course;run.plan=next.course.plan;persist();
+        if(next.removed.length&&view==='plan'&&!modal.open)toast('실제 이동 시간을 반영해 방문 장소를 일부 조정했어요.');
+      }else timingState.set(r,{failed:true});
+      if(view==='plan')render();
+    }catch{
+      timingState.set(r,{failed:true});
+      if(run?.course===r&&view==='plan')render();
+    }
+  }
+  function timingPending(){return !!(run?.stage==='plan'&&run.course&&timingState.get(run.course)?.pending);}
   async function paintCourseMap(el,status,days,c){
     if(!el)return;const liveEl=()=>el.isConnected!==false;const config=await getDateConfig();if(!liveEl())return;
     const eligible=days.flatMap(d=>d.stops.filter(s=>D.coords(s.venue)&&D.canNaver(s.venue)));
     if(!eligible.length){mapMessage(el,'위치 좌표가 있는 장소가 없어요. 실제 장소 검색 후 다시 확인해 주세요.');return;}
     const resultsPromise=Promise.all(days.map(w=>config?.route?actualRoute(w.stops,c.transport):null));
     let maps=null,map=null;
-    if(!config?.naverClientId){mapMessage(el,'지도 연결 준비 중이에요. 방문 순서와 주소는 아래에서 확인할 수 있어요.');}
+    if(!config?.naverClientId||/^ncp_iam_/i.test(config.naverClientId)){mapMessage(el,'지도 연결 준비 중이에요. 방문 순서와 주소는 아래에서 확인할 수 있어요.');}
     else{
       el.dataset.naverAttempt='1';
       try{
@@ -1804,11 +1915,11 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
   }
   function prepChecklist(){return run.config.prepare==='secret'?`<section class="card secret-prep"><div class="section-head"><h3>나만의 준비 체크리스트</h3><span class="pill">${(run.prepTasks||[]).filter(Boolean).length}/${PREP_TASKS.length}</span></div><p class="small">이 기기에만 저장하며 자동 공유·상대 알림은 없어요. 같은 기기를 사용하는 사람에게까지 비밀 보관을 보장하지는 않아요.</p><div class="prep-checklist">${PREP_TASKS.map((t,i)=>btn(((run.prepTasks||[])[i]?'✓ ':'○ ')+t,'prep-check','choice',`data-value="${i}" aria-pressed="${!!run.prepTasks?.[i]}"`)).join('')}</div></section>`:'';}
   function venueSources(v){return `<div class="venue-info"><p><b>운영 안내</b> ${E(v.hoursNote||'미조회 · 방문 전 확인')}</p><p><b>비용 참고</b> ${E(v.priceNote||'실제 가격 미확인')}</p><p>${v.sourceType==='catalogue'?'자료 확인 '+E(v.checked):({tour:'한국관광공사 TourAPI',shop:'소상공인시장진흥공단 상가정보',geoapify:'Geoapify / © OpenStreetMap contributors',kakao:'이전 버전에서 선택한 장소'})[v.sourceType]||'직접 등록한 장소'}${v.source?' · '+mapLink('정보 출처',v.source,'source-link'):''}${v.coordSource?' · '+mapLink('위치 자료',v.coordSource,'source-link'):''}</p></div>`;}
-  function legText(s){if(s.travelMethod==='guide')return `관광안내 도보 약 ${s.travel}분 · ${s.meters}m`;if(s.travelMethod==='estimate')return `${C.TRANSPORT[run.config.transport]} 추정 ${s.travel}분 · 직선 ${s.meters}m`;return `이동 여유 ${s.travel}분 · 경로 미조회`;}
+  function legText(s){if(s.travelMethod==='road')return `실제 경로 기준 ${s.travel}분 · ${s.meters>=1000?(s.meters/1000).toFixed(1)+'km':s.meters+'m'}`;if(s.travelMethod==='guide')return `관광안내 도보 약 ${s.travel}분 · ${s.meters}m`;if(s.travelMethod==='estimate')return `${C.TRANSPORT[run.config.transport]} 추정 ${s.travel}분 · 직선 ${s.meters}m`;return `이동 여유 ${s.travel}분 · 경로 미조회`;}
   function coursePlanPage(){const c=run.config,r=run.course,available=courseCandidates().length;
     const controls=`<div class="course-tools"><div class="section-head"><h2>장소 후보</h2><span class="subtle">${available}곳</span></div>${searching?'<p class="status" role="status">주변 장소를 찾고 있어요…</p>':''}${searchMessage?`<p class="status">${E(searchMessage)}</p>`:''}<div class="actions">${btn('실제 장소 검색','live-search','secondary',searching?'disabled':'')}${btn('장소 직접 추가','add-place','quiet')}</div>${btn('장소 검색·지도 연결 상태','map-settings','link-btn')} ${run.excluded?.length?btn('제외한 장소 복원','restore-places','link-btn'):''}<p class="small">${D.region(c.area)?'검토한 지역 안내 자료로도 코스를 만들 수 있어요.':'검색 서버 연결 전에도 장소를 직접 추가할 수 있어요.'} 공공데이터를 우선 찾고 부족한 종류는 Geoapify에서 찾아요.</p></div>`;
     if(!r?.stops.length)return head('코스에 넣을 장소를 찾아요','현재 조건에 맞는 실제 장소가 충분하지 않아요.','pair',4)+`<section class="card"><h2>${E(c.area)}</h2>${summary(c)}<p class="subtle" style="margin-top:12px">${available?'운영시간, 시간, 예산, 피하고 싶은 활동을 확인해 주세요.':'이 지역은 기본 안내 장소가 아직 없습니다.'}</p>${mapLink('주변 가게 찾기','https://map.naver.com/p/search/'+encodeURIComponent(c.area+' 데이트'))}<div class="actions">${btn('조건 다시 설정','edit-config','quiet')}${btn(c.prepare==='together'?'취향 다시 선택':'상대 취향 다시 선택','pass','quiet')}</div></section>${controls}`;
-    return head(r.days.length>1?'우리의 여행 데이트 코스':'오늘의 데이트 코스','방문 순서와 이동 시간, 예산을 확인하고 원하는 장소로 바꿔 보세요.','pair',4)+`<div class="course-overview"><div class="course-cover"><span class="light-pill">${E(c.date)} · ${E(c.start)} 시작</span><span class="date-mode-chip">${E(C.PREPARATION[c.prepare])}</span>${plannedEnd(c)?`<p class="course-end">종료 ${E(plannedEnd(c))}</p>`:''}<h2>${E(c.area)}</h2><p>${E(run.a.name)} &amp; ${E(run.b.name)}의 하루</p></div><div class="course-stats"><div><b>${r.stops.length}곳</b><span>방문 예정</span></div><div><b>${E(C.durationText(r.scheduledMinutes))}</b><span>활동·이동 계획</span></div><div><b>${F(r.cost+(c.travelBudget||0))}</b><span>총 계획 비용</span></div></div><p class="course-balance">활동비 ${F(r.cost)} · 교통비 확보 ${c.travelBudget?F(c.travelBudget):'미입력'} · 여유 예산 ${F(c.budget-r.cost-(c.travelBudget||0))}</p><p class="route-estimate-total">이동 약 ${r.travel}분 · 남는 시간 ${E(C.durationText(c.duration-r.scheduledMinutes))}${r.stops.some(s=>s.travelMethod==='buffer')?' (좌표 미확인 구간 포함)':''}</p>${historyNote()}</div>${prepChecklist()}<div class="route-start">${btn('이 코스로 모험 시작','start','primary wide')}${btn(c.prepare==='secret'?'비밀 코스 공개하고 공유':c.prepare==='solo'?'완성한 코스 공유':'둘이 코스 공유','couple-share','secondary wide')}</div><div class="section-head route-heading"><h2>${r.days.length>1?'날짜별 일정':'우리의 동선'}</h2>${btn('코스 다시 섞기','remix','link-btn')}</div>${routeTools(r,c)}<div class="course-list">${r.days.map(w=>`${r.days.length>1?`<h3 class="course-day">${E(dayLabel(w))} <small>${w.stops.length}곳 · ${E(C.durationText(w.scheduledMinutes))} 계획</small></h3>`:''}${w.stops.length?w.stops.map((s,j)=>{const i=r.stops.indexOf(s),v=s.venue;return `${j?`<div class="leg"><span></span><p>${E(legText(s))}${s.breakBefore?' · 휴식 '+s.breakBefore+'분':''}</p><div class="leg-links">${legLinks(r.stops[i-1].venue,v)}</div></div>`:''}${s.wait?`<p class="course-wait">영업 시작 전 여유 ${s.wait}분 (대기·자유 시간)</p>`:''}<article class="stop-card"><div class="stop-head"><span class="stop-number">${i+1}</span><div class="grow"><div class="stop-time">${D.clock(s.from)} – ${D.clock(s.end)} · ${E(v.kind==='food'&&v.cuisine?D.CUISINES[v.cuisine]:D.KINDS[v.kind])}</div><h3>${E(v.name)}</h3><p class="address">${E(v.address)}</p></div></div><p class="recommend-reason">${E(D.preferenceReason(c,run.a,run.b,v,C.byId[s.id]))}</p><div class="stop-meta"><span>${F(s.cost)} 이내*</span><span>${s.visit}분</span><span>${s.openKnown?'안내시간 내 계획':'운영시간 확인'}</span></div><div class="stop-actions">${placeLinks(v)}${btn('장소 교체','change-place','link-btn',`data-index="${i}"`)}${btn('빼고 다시 추천','exclude-place','link-btn',`data-id="${E(v.id)}"`)}<div class="stop-order">${btn('↑ 위로','route-move','quiet',`data-index="${i}" data-value="-1" ${j===0?'disabled':''} aria-label="${i+1}번 장소 위로"`)}${btn('↓ 아래로','route-move','quiet',`data-index="${i}" data-value="1" ${j===w.stops.length-1?'disabled':''} aria-label="${i+1}번 장소 아래로"`)}</div></div><details class="venue-details"><summary>상세 안내 및 가격 출처</summary>${venueSources(v)}</details><div class="locked-mission">${uiIcon('lock')}<div><b>${E(C.TAGS[C.byId[s.id].tag])} 미션</b><small>방문할 때 내용이 공개돼요.</small></div></div></article>`}).join(''):'<p class="status">조건에 맞는 새 장소가 부족해요. 이 날은 자유 일정으로 남기거나 장소를 추가해 주세요.</p>'}${freeBlocks(w)}`).join('')}</div>${r.stops.length<2?'<p class="status">조건에 맞는 곳이 한 곳뿐이에요. 후보나 시간을 추가하면 더 긴 코스를 만들 수 있어요.</p>':''}${r.days.length>1?'<p class="status">숙박·광역 교통·예약은 별도예요. 09~22시 활동 구간 안에서 날짜별로 방문 장소를 계획하고, 실제 장소가 부족한 시간은 미정으로 표시합니다.</p>':''}${c.duration>=360&&c.duration-r.scheduledMinutes>=90?'<p class="status">장소 후보와 영업시간·예산을 지키고 남은 시간은 자유 일정으로 두었어요. 더 채우려면 장소를 추가해 주세요.</p>':''}<div class="status route-note">* 활동비는 지출 계획이며 실제 요금·주문 가능 여부는 장소마다 달라요. 이동 시간은 출처가 있는 안내값, 건물·명소 위치의 직선거리 추정 또는 이동 여유로 구분합니다. 추정치는 출입구·실제 길과 다를 수 있어요. 교통비는 직접 입력한 예산을 미리 떼어 둡니다. 실제 가격과 교통비는 자동 조회하지 않아요. 실제 교통·주차·대기시간 및 첫 장소까지의 이동은 별도로 확인해 주세요.</div><div class="actions">${btn('이 코스로 모험 시작','start')}${btn('조건 바꾸기','edit-config','quiet')}</div>${controls}`;
+    return head(r.days.length>1?'우리의 여행 데이트 코스':'오늘의 데이트 코스','방문 순서와 이동 시간, 예산을 확인하고 원하는 장소로 바꿔 보세요.','pair',4)+`<div class="course-overview"><div class="course-cover"><span class="light-pill">${E(c.date)} · ${E(c.start)} 시작</span><span class="date-mode-chip">${E(C.PREPARATION[c.prepare])}</span>${plannedEnd(c)?`<p class="course-end">종료 ${E(plannedEnd(c))}</p>`:''}<h2>${E(c.area)}</h2><p>${E(run.a.name)} &amp; ${E(run.b.name)}의 하루</p></div><div class="course-stats"><div><b>${r.stops.length}곳</b><span>방문 예정</span></div><div><b>${E(C.durationText(r.scheduledMinutes))}</b><span>활동·이동 계획</span></div><div><b>${F(r.cost+(c.travelBudget||0))}</b><span>총 계획 비용</span></div></div><p class="course-balance">활동비 ${F(r.cost)} · 교통비 확보 ${c.travelBudget?F(c.travelBudget):'미입력'} · 여유 예산 ${F(c.budget-r.cost-(c.travelBudget||0))}</p><p class="route-estimate-total">이동 약 ${r.travel}분 · 남는 시간 ${E(C.durationText(c.duration-r.scheduledMinutes))}${r.stops.some(s=>s.travelMethod==='buffer')?' (좌표 미확인 구간 포함)':''}</p>${timingControls(r,c)}${tasteSummary(r,c)}${historyNote()}</div>${prepChecklist()}<div class="route-start">${btn('이 코스로 모험 시작','start','primary wide')}${btn(c.prepare==='secret'?'비밀 코스 공개하고 공유':c.prepare==='solo'?'완성한 코스 공유':'둘이 코스 공유','couple-share','secondary wide')}</div><div class="section-head route-heading"><h2>${r.days.length>1?'날짜별 일정':'우리의 동선'}</h2>${btn('코스 다시 섞기','remix','link-btn')}</div>${routeTools(r,c)}<div class="course-list">${r.days.map(w=>`${r.days.length>1?`<h3 class="course-day">${E(dayLabel(w))} <small>${w.stops.length}곳 · ${E(C.durationText(w.scheduledMinutes))} 계획</small></h3>`:''}${w.stops.length?w.stops.map((s,j)=>{const i=r.stops.indexOf(s),v=s.venue;return `${j?`<div class="leg"><span></span><p>${E(legText(s))}${s.breakBefore?' · 휴식 '+s.breakBefore+'분':''}</p><div class="leg-links">${legLinks(r.stops[i-1].venue,v)}</div></div>`:''}${s.wait?`<p class="course-wait">영업 시작 전 여유 ${s.wait}분 (대기·자유 시간)</p>`:''}<article class="stop-card"><div class="stop-head"><span class="stop-number">${i+1}</span><div class="grow"><div class="stop-time">${D.clock(s.from)} – ${D.clock(s.end)} · ${E(v.kind==='food'&&v.cuisine?D.CUISINES[v.cuisine]:D.KINDS[v.kind])}</div><h3>${E(v.name)}</h3><p class="address">${E(v.address)}</p></div></div><p class="recommend-reason">${E(D.preferenceReason(c,run.a,run.b,v,C.byId[s.id]))}</p><div class="stop-meta"><span>${F(s.cost)} 이내*</span><span>${s.visit}분</span><span>${s.openKnown?'안내시간 내 계획':'운영시간 확인'}</span></div><div class="stop-actions">${placeLinks(v)}${btn('장소 교체','change-place','link-btn',`data-index="${i}"`)}${btn('빼고 다시 추천','exclude-place','link-btn',`data-id="${E(v.id)}"`)}<div class="stop-order">${btn('↑ 위로','route-move','quiet',`data-index="${i}" data-value="-1" ${j===0?'disabled':''} aria-label="${i+1}번 장소 위로"`)}${btn('↓ 아래로','route-move','quiet',`data-index="${i}" data-value="1" ${j===w.stops.length-1?'disabled':''} aria-label="${i+1}번 장소 아래로"`)}</div></div><details class="venue-details"><summary>상세 안내 및 가격 출처</summary>${venueSources(v)}</details><div class="locked-mission">${uiIcon('lock')}<div><b>${E(C.TAGS[C.byId[s.id].tag])} 미션</b><small>방문할 때 내용이 공개돼요.</small></div></div></article>`}).join(''):'<p class="status">조건에 맞는 새 장소가 부족해요. 이 날은 자유 일정으로 남기거나 장소를 추가해 주세요.</p>'}${freeBlocks(w)}`).join('')}</div>${r.stops.length<2?'<p class="status">조건에 맞는 곳이 한 곳뿐이에요. 후보나 시간을 추가하면 더 긴 코스를 만들 수 있어요.</p>':''}${r.days.length>1?'<p class="status">숙박·광역 교통·예약은 별도예요. 09~22시 활동 구간 안에서 날짜별로 방문 장소를 계획하고, 실제 장소가 부족한 시간은 미정으로 표시합니다.</p>':''}${c.duration>=360&&c.duration-r.scheduledMinutes>=90?'<p class="status">장소 후보와 영업시간·예산을 지키고 남은 시간은 자유 일정으로 두었어요. 더 채우려면 장소를 추가해 주세요.</p>':''}<div class="status route-note">* 활동비는 지출 계획이며 실제 요금·주문 가능 여부는 장소마다 달라요. 도보·자동차 경로 조회가 성공한 구간은 도로 경로 기반 예상 시간을 일정에 반영해요. 조회되지 않은 구간은 안내값, 직선거리 추정 또는 이동 여유로 표시해요. 추정치는 출입구·실제 길과 다를 수 있어요. 교통비는 직접 입력한 예산을 미리 떼어 둡니다. 실제 가격과 교통비는 자동 조회하지 않아요. 실제 교통·주차·대기시간 및 첫 장소까지의 이동은 별도로 확인해 주세요.</div><div class="actions">${btn('이 코스로 모험 시작','start')}${btn('조건 바꾸기','edit-config','quiet')}</div>${controls}`;
   }
   async function openMapSettings(){showModal('장소 검색·지도 연결 상태',`<p>공공데이터와 Geoapify에서 장소를 찾고 네이버 지도에 표시해요. 일반 사용자가 입력할 키는 없어요.</p><p id="date-service-status" class="status">서버 연결 확인 중…</p>${btn('닫기','modal-close','primary wide')}`);dateConfig=null;const config=await getDateConfig(),el=modal.querySelector?.('#date-service-status');if(el)el.textContent=config?'관광공사 '+(config.tour?'연결':'준비 중')+' · 상가정보 '+(config.shop?'연결':'준비 중')+' · Geoapify '+(config.search?'연결':'준비 중')+' · 네이버 지도 '+(config.naverClientId?'연결':'준비 중'):'장소 검색 서버를 아직 연결하지 않았어요. 운영자 설정 후 자동으로 사용할 수 있어요.';}
   function addPlace(){showModal('실제 장소 직접 추가',`<p>현재 지역의 가게 이름과 주소를 지도에서 확인한 뒤 입력하세요.</p>${mapLink('선택한 지도에서 찾기',('https://map.naver.com/p/search/')+encodeURIComponent(run.config.area+' 데이트'))}<form id="venue-form"><div class="field"><label class="label" for="venue-name">장소 이름</label><input class="input" id="venue-name" name="name" required maxlength="100" placeholder="실제로 방문할 곳"></div><div class="field"><label class="label" for="venue-address">주소</label><input class="input" id="venue-address" name="address" required maxlength="150" placeholder="지역을 포함한 주소"></div><div class="field"><label class="label" for="venue-kind">종류</label><select class="select" id="venue-kind" name="kind">${Object.entries(D.KINDS).map(([id,n])=>`<option value="${id}">${E(n)}</option>`).join('')}</select></div><div class="field"><label class="label" for="venue-cuisine">음식 종류 (식당만 선택)</label><select id="venue-cuisine" name="cuisine" class="select"><option value="">선택 안 함</option>${Object.entries(D.CUISINES).map(([id,n])=>`<option value="${id}">${E(n)}</option>`).join('')}</select></div><div class="field"><label class="label" for="venue-cap">두 사람 지출 한도 (원)</label><input class="input" id="venue-cap" name="cap" type="number" min="0" max="300000" step="1" value="18000" required inputmode="numeric"></div><button type="submit" class="primary wide">후보에 추가하고 코스 만들기</button></form>`);}
@@ -1866,7 +1977,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     if(view==='plan'&&run.config.mode!=='course'&&!run.plan&&run.a&&run.b){run.plan=C.plan(run.config,run.a,run.b,run.seed,[],signals());persist();}
     app.innerHTML=(storageError?'<div class="storage-banner">기기 저장 공간을 사용할 수 없어요. 창을 닫기 전 추억 카드나 기록 백업을 저장해 주세요.</div>':'')+(views[view]||home)();
     nav.innerHTML=[['home','home','홈'],['packs','themes','테마'],['couple','talk','대화'],['history','memories','추억']].map(([v,i,t])=>`<button class="${(view===v||(v==='history'&&view==='record'))?'active':''}" data-act="${v}" aria-current="${(view===v||(v==='history'&&view==='record'))?'page':'false'}">${uiIcon(i,'navicon')}${t}${v==='couple'?'<span class="dg-unread-badge" id="dg-unread" hidden></span>':''}</button>`).join('');
-    drawMessageBadge();document.body?.classList.add('app-ready');couple.setActive(view==='couple');if(view==='plan'&&run?.course&&run.config.prepare!=='secret'){const el=$('#inline-course-map');if(el?.isConnected)void paintCourseMap(el,$('#inline-route-status'),run.course.days,run.config);}
+    drawMessageBadge();document.body?.classList.add('app-ready');couple.setActive(view==='couple');if(view==='plan'&&run?.course&&run.config.prepare!=='secret'){const el=$('#inline-course-map');if(el?.isConnected){if(!searching)void refreshCourseTiming(run.course);void paintCourseMap(el,$('#inline-route-status'),run.course.days,run.config);}}
   }
   function showModal(title,body){const info=title==='두근길 사용 안내'||title==='메시지 알림';modal.innerHTML=`<h2 id="modal-title"${info?' tabindex="-1"':''}>${E(title)}</h2>${body}`;if(!modal.open)modal.showModal();if(info){modal.querySelector?.('#modal-title')?.focus?.({preventScroll:true});modal.scrollTop=0;}}
   function closeModal(){if(modal.open)modal.close();}
@@ -1917,7 +2028,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
     }if(e.target?.id==='photo')takePhoto(e.target.files[0]);if(e.target?.id==='backup-file')readBackup(e.target.files[0]);});
   document.addEventListener('click',e=>{
     const b=e.target.closest('[data-act]');if(!b)return;const act=b.dataset.act,id=b.dataset.id;
-    try{if(act==='couple-share'&&run?.config.prepare==='secret'){
+    try{if(['start','couple-share'].includes(act)&&timingPending()){toast('실제 이동 시간을 반영하고 있어요. 잠시만 기다려 주세요.');return;}if(act==='couple-share'&&run?.config.prepare==='secret'){
       if(!run.course?.stops.length)return;
       confirm('비밀 데이트를 공개할까요?','공유 화면으로 이동한 뒤 코스를 보내면 상대방도 내용을 볼 수 있어요. 준비 체크리스트와 비밀 메모는 보내지 않아요.',()=>{allowSecretShare=true;try{couple.click(b);}finally{allowSecretShare=false;}},'공유 화면 열기');return;
     }if(act.startsWith('couple-')){couple.click(b);return;}switch(act){
@@ -1942,7 +2053,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'region':{$('#config-form [name=area]').value=b.dataset.value;updateRegionChips(b.dataset.value);break;}
       case 'food-tag':{const yes=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',String(yes));if(yes)$(`#profile-form [data-type="${b.dataset.type==='foodLikes'?'foodAvoid':'foodLikes'}"][data-id="${id}"]`)?.setAttribute('aria-pressed','false');break;}
       
-      case 'course-map':openCourseMap();break;case 'course-map-day':openCourseMap(Number(b.dataset.value));break;
+      case 'route-timing':if(run?.course&&run.stage==='plan')void refreshCourseTiming(run.course,true);break;case 'course-map':openCourseMap();break;case 'course-map-day':openCourseMap(Number(b.dataset.value));break;
       case 'route-move':if(run?.stage==='plan'&&!searching)routeEdit(D.reorder(run.course,run.config,run.a,run.b,Number(b.dataset.index),Number(b.dataset.value)));break;
       case 'change-place':if(!searching)changePlace(Number(b.dataset.index));break;
       case 'replace-stop':if(run?.stage==='plan'&&!searching){const v=courseCandidates().find(v=>v.id===id);if(v){const next=D.replaceStop(run.course,run.config,run.a,run.b,Number(b.dataset.index),v);closeModal();routeEdit(next);}}break;
@@ -1968,7 +2079,7 @@ if(typeof module!=='undefined'&&module.exports)module.exports=Course;
       case 'import':$('#backup-file')?.click();break;
       case 'modal-close':onConfirm=null;closeModal();break;
       case 'confirm':{const fn=onConfirm;onConfirm=null;closeModal();fn?.();break;}
-      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 정말 피하고 싶은 활동은 제외하고, 별로 안 좋아하는 활동은 순위를 낮춰요. 혼자 준비할 때는 상대 취향을 우선해요.</p><p>현재 버전은 0.6.2 무료 시험판이에요. 함께 만들기, 내가 준비하기, 비밀 데이트 중 선택할 수 있어요. 비밀 데이트는 이 기기에서만 준비하고 직접 공유하기 전에는 상대에게 전송하지 않아요. 도보·대중교통·자동차 이동 예상과 교통비 확보, 네이버 지도 표시와 Geoapify 도보·자동차 경로 확인을 지원하도록 준비했어요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 공공데이터와 Geoapify 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 푸시 알림은 홈 화면 앱에서 알림을 허용하고 Cloudflare 알림 서버 연결을 완료하면 사용할 수 있어요. 알림센터에는 메시지 내용과 상대방 이름이 표시되지 않아요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
+      case 'about':showModal('두근길 사용 안내',`<p>두 사람이 각각 취향을 고르면, 두근길이 공통 활동과 각자의 관심사를 섞어서 미션을 만들어요. 정말 피하고 싶은 활동은 제외하고, 별로 안 좋아하는 활동은 순위를 낮춰요. 혼자 준비할 때는 상대 취향을 우선해요.</p><p>현재 버전은 0.6.3 무료 시험판이에요. 함께 만들기, 내가 준비하기, 비밀 데이트 중 선택할 수 있어요. 비밀 데이트는 이 기기에서만 준비하고 직접 공유하기 전에는 상대에게 전송하지 않아요. 도보·대중교통·자동차 이동 예상과 교통비 확보, 네이버 지도 표시와 Geoapify 도보·자동차 경로 확인 결과로 일정표를 자동 조정해요. 조회되지 않는 구간은 추정치로 남겨요. 홈과 코스의 사진은 분위기를 보여주는 생성 이미지이며 실제 가게 사진은 아닙니다. 데이트 코스는 6개 기본 지역의 안내 자료 또는 연결한 공공데이터와 Geoapify 전국 장소 검색 결과로 만듭니다. 이전 추억 참고 여부를 선택할 수 있으며 기록은 기기에 남아요. 날짜별 미정 시간은 예약된 일정이 아닙니다. 체험 테마에는 예정 판매 가격을 표시했지만 결제는 없어요.</p><p>데이트 추억은 이 기기에 보관합니다. 대화 메뉴의 커플방은 서버 연결 후 두 휴대폰에서 대화·사진·공유 코스·함께 목록을 자동 갱신합니다. 공유 코스는 서로 수정안을 보내고 각 카드에 동의할 수 있습니다. 원본은 남고 수정안의 동의는 새로 받아요. Firebase 실시간 연결을 사용하며, 앱을 화면에 열어 둔 동안 홈·테마·추억에서도 새 메시지와 안 읽은 메시지를 알려드려요. 푸시 알림은 홈 화면 앱에서 알림을 허용하고 Cloudflare 알림 서버 연결을 완료하면 사용할 수 있어요. 알림센터에는 메시지 내용과 상대방 이름이 표시되지 않아요. 실제 영업 여부, 요금과 길찾기는 지도에서 다시 확인해 주세요. 코스 이동 시간은 안내값 또는 추정이며 실제 경로 계산 결과가 아닐 수 있어요.</p><p>사진과 추억 카드를 저장하거나 백업할 수 있어요.</p><div class="dialog-action-stack">${btn('메시지 알림 설정','message-alert-settings','secondary wide')}${btn('알겠어요','modal-close','primary wide')}</div>`);break;
     }}catch(err){toast(err.message||'잠시 후 다시 시도해 주세요.');}
   });
   modal.addEventListener('cancel',()=>{onConfirm=null});
